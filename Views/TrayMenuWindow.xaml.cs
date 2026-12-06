@@ -41,21 +41,29 @@ public partial class TrayMenuWindow : Window
         if (isRunning)
         {
             StatusDot.Fill = new SolidColorBrush(System.Windows.Media.Color.FromRgb(34, 197, 94));
-            StatusPillText.Text = "运行中";
-            HeaderStatusSub.Text = $"并发 {activeCount} 个启用场景";
-            CoreToggleBtn.Content = "停止全部代理服务";
+            StatusPillText.Text = LocalizationManager.L("StatusRunning");
+            HeaderStatusSub.Text = LocalizationManager.CurrentLanguage == "en"
+                ? $"Active: {activeCount} scenario(s)"
+                : $"并发 {activeCount} 个启用场景";
+            CoreToggleBtn.Content = LocalizationManager.L("BtnStopCore");
         }
         else
         {
             StatusDot.Fill = new SolidColorBrush(System.Windows.Media.Color.FromRgb(100, 116, 139));
-            StatusPillText.Text = "已停止";
-            HeaderStatusSub.Text = "点击下方启动或切换场景";
-            CoreToggleBtn.Content = "启动全部已启用场景";
+            StatusPillText.Text = LocalizationManager.L("StatusStandby");
+            HeaderStatusSub.Text = LocalizationManager.L("StatusStopped");
+            CoreToggleBtn.Content = LocalizationManager.L("BtnStartAll");
         }
 
         PinnedScenariosList.ItemsSource = pinned;
         NoPinnedHint.Visibility = pinned.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-        ThemeBtn.Content = ThemeManager.IsDark ? "切换浅色主题" : "切换深色主题";
+        var modeLabel = ThemeManager.CurrentMode switch
+        {
+            "Light" => LocalizationManager.L("ThemeLight"),
+            "Dark" => LocalizationManager.L("ThemeDark"),
+            _ => LocalizationManager.L("ThemeSystem")
+        };
+        ThemeBtn.Content = string.Format(LocalizationManager.L("TipThemeSwitch"), modeLabel);
     }
 
     public void ShowAtCursor()

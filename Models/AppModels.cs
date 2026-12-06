@@ -271,7 +271,8 @@ public class ScenarioItem : INotifyPropertyChanged
 
 public class AppSettings
 {
-    public string Theme { get; set; } = "Light"; // "Light" or "Dark"
+    public string Theme { get; set; } = "System"; // "System", "Light", or "Dark"
+    public string Language { get; set; } = "en";  // "en", "zh-CN", or "zh-TW"
     public bool LaunchOnBoot { get; set; } = false;
     public bool AutoStartScenariosOnBoot { get; set; } = true;
     public bool AutoStartScenariosOnLaunch { get; set; } = true;

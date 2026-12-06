@@ -12,6 +12,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Threading;
 using BeeXFlow.Models;
 using BeeXFlow.Services;
@@ -54,6 +55,7 @@ public partial class MainWindow : Window
         _config = ConfigStore.Load();
         _config.Settings ??= new AppSettings();
 
+        LocalizationManager.ApplyLanguage(_config.Settings.Language);
         ThemeManager.ApplyTheme(_config.Settings.Theme);
         InitializeComponent();
 
@@ -240,8 +242,10 @@ public partial class MainWindow : Window
             // Sync Windows Task Scheduler autostart with imported Settings.LaunchOnBoot
             if (result.SettingsUpdated)
             {
+                LocalizationManager.ApplyLanguage(_config.Settings.Language);
                 ThemeManager.ApplyTheme(_config.Settings.Theme);
-                UpdateThemeButtonText();
+                ApplyLocalizedDynamicStrings();
+                UpdateThemeOrbUi(animate: false);
                 var (bootOk, bootMsg) = AutoStartService.SetEnabled(_config.Settings.LaunchOnBoot);
                 if (!bootOk)
                     AppendLog($"[WARN] 同步开机自启状态失败：{bootMsg}");
@@ -388,24 +392,74 @@ public partial class MainWindow : Window
     private void BindInitialData()
     {
         SetTunStackCombo.ItemsSource = new[] { "system", "gvisor", "mixed" };
-        SetThemeCombo.ItemsSource = new[] { "浅色主题 (Light)", "深色主题 (Dark)" };
-        UpdateThemeButtonText();
-        LogCategoryFilterCombo.ItemsSource = new[]
-        {
-            "全部日志",
-            "仅重要事件 (隐藏连接)",
-            "仅代理/直连连接",
-            "仅订阅更新",
-            "仅警告与错误"
-        };
-        LogCategoryFilterCombo.SelectedIndex = 0;
+        SetLanguageCombo.ItemsSource = new[] { "English", "简体中文", "繁體中文" };
+
         LogsGrid.ItemsSource = _visibleLogEntries;
+
+        ApplyLocalizedDynamicStrings();
+        UpdateThemeOrbUi(animate: false);
 
         RefreshNodeNameLookup();
         RefreshScenariosList();
         RefreshNodesList();
         LoadSettingsPage();
         UpdateRunningUi(false);
+    }
+
+    private void ApplyLocalizedDynamicStrings()
+    {
+        if (ColNodeSelect != null) ColNodeSelect.Header = LocalizationManager.L("ColSelect");
+        if (ColNodeProto != null) ColNodeProto.Header = LocalizationManager.L("ColProtocol");
+        if (ColNodeName != null) ColNodeName.Header = LocalizationManager.L("ColNodeName");
+        if (ColNodeEndpoint != null) ColNodeEndpoint.Header = LocalizationManager.L("ColEndpoint");
+        if (ColNodeGroup != null) ColNodeGroup.Header = LocalizationManager.L("ColGroup");
+        if (ColNodeLatency != null) ColNodeLatency.Header = LocalizationManager.L("ColLatency");
+        if (ColLogTime != null) ColLogTime.Header = LocalizationManager.L("ColTime");
+        if (ColLogCategory != null) ColLogCategory.Header = LocalizationManager.L("ColCategory");
+        if (ColLogDetail != null) ColLogDetail.Header = LocalizationManager.L("ColDetail");
+
+        _syncingThemeUi = true;
+        if (SetThemeCombo != null)
+        {
+            SetThemeCombo.ItemsSource = new[]
+            {
+                LocalizationManager.L("ThemeSystem"),
+                LocalizationManager.L("ThemeLight"),
+                LocalizationManager.L("ThemeDark")
+            };
+            SetThemeCombo.SelectedIndex = ThemeManager.NormalizeMode(_config.Settings.Theme) switch
+            {
+                "Light" => 1,
+                "Dark" => 2,
+                _ => 0
+            };
+        }
+        if (SetLanguageCombo != null)
+        {
+            SetLanguageCombo.SelectedIndex = LocalizationManager.NormalizeLanguage(_config.Settings.Language) switch
+            {
+                "zh-CN" => 1,
+                "zh-TW" => 2,
+                _ => 0
+            };
+        }
+        _syncingThemeUi = false;
+
+        if (LogCategoryFilterCombo != null)
+        {
+            var prevIdx = Math.Max(0, LogCategoryFilterCombo.SelectedIndex);
+            LogCategoryFilterCombo.ItemsSource = LocalizationManager.CurrentLanguage switch
+            {
+                "zh-CN" => new[] { "全部日志", "仅重要事件 (隐藏连接)", "仅代理/直连连接", "仅订阅更新", "仅警告与错误" },
+                "zh-TW" => new[] { "全部日誌", "僅重要事件 (隱藏連線)", "僅代理/直連連線", "僅訂閱更新", "僅警告與錯誤" },
+                _ => new[] { "All Logs", "Important Only", "Connections Only", "Subscriptions Only", "Warnings & Errors" }
+            };
+            LogCategoryFilterCombo.SelectedIndex = Math.Min(prevIdx, 4);
+        }
+
+        UpdateThemeOrbTooltip();
+        UpdateRunningUi(_core.IsRunning);
+        UpdateNodeCountLabel();
     }
 
     private void RefreshNodeNameLookup()
@@ -457,7 +511,7 @@ public partial class MainWindow : Window
                 else
                     await StartCoreAsync();
             },
-            onToggleTheme: () => ApplyAndSaveTheme(ThemeManager.IsDark ? "Light" : "Dark"),
+            onToggleTheme: () => ApplyAndSaveTheme(ThemeManager.GetNextMode(_config.Settings.Theme), animateOrb: true),
             onExitApp: ExitCompletely);
 
         _activeTrayMenu.ShowAtCursor();
@@ -656,14 +710,16 @@ public partial class MainWindow : Window
         if (running)
         {
             StatusDot.Fill = new SolidColorBrush(System.Windows.Media.Color.FromRgb(34, 197, 94));
-            StatusTitleText.Text = "运行中";
-            StatusSubText.Text = $"并发 {_core.ActiveScenarioCount} 个场景 · TUN 已接管";
+            StatusTitleText.Text = LocalizationManager.L("StatusRunning");
+            StatusSubText.Text = LocalizationManager.CurrentLanguage == "en"
+                ? $"Active: {_core.ActiveScenarioCount} scenario(s) · TUN"
+                : $"并发 {_core.ActiveScenarioCount} 个场景 · TUN 已接管";
             MainToggleBtn.Style = (Style)FindResource("DangerBtn");
-            MainToggleBtn.Content = "停止代理服务";
+            MainToggleBtn.Content = LocalizationManager.L("BtnStopCore");
             _uptimeTimer.Start();
             if (_trayIcon != null)
             {
-                _trayIcon.Text = $"BeeX Flow - 运行中 ({_core.ActiveScenarioCount} 个场景)";
+                _trayIcon.Text = $"BeeX Flow - {LocalizationManager.L("StatusRunning")} ({_core.ActiveScenarioCount})";
                 _trayIcon.Icon = _trayIconRunning;
             }
         }
@@ -671,14 +727,14 @@ public partial class MainWindow : Window
         {
             _uptimeTimer.Stop();
             StatusDot.Fill = new SolidColorBrush(System.Windows.Media.Color.FromRgb(100, 116, 139));
-            StatusTitleText.Text = "已停止";
-            StatusSubText.Text = "就绪 · 可同时启用多个场景";
+            StatusTitleText.Text = LocalizationManager.L("StatusStopped");
+            StatusSubText.Text = LocalizationManager.L("StatusReady");
             MainToggleBtn.Style = (Style)FindResource("SuccessBtn");
-            MainToggleBtn.Content = "启动全部已启用场景";
+            MainToggleBtn.Content = LocalizationManager.L("BtnStartAll");
             DirtyBanner.Visibility = Visibility.Collapsed;
             if (_trayIcon != null)
             {
-                _trayIcon.Text = "BeeX Flow - 已停止";
+                _trayIcon.Text = $"BeeX Flow - {LocalizationManager.L("StatusStopped")}";
                 _trayIcon.Icon = _trayIconStopped;
             }
         }
@@ -1086,18 +1142,18 @@ public partial class MainWindow : Window
     private void ApplyLogFilter()
     {
         if (LogsGrid == null) return;
-        var mode = LogCategoryFilterCombo?.SelectedItem as string ?? "全部日志";
+        var modeIdx = LogCategoryFilterCombo?.SelectedIndex ?? 0;
         var q = (LogSearchBox?.Text ?? "").Trim();
 
         _visibleLogEntries.Clear();
         foreach (var item in _allLogEntries)
         {
-            bool matchMode = mode switch
+            bool matchMode = modeIdx switch
             {
-                "仅重要事件 (隐藏连接)" => item.IsImportant,
-                "仅代理/直连连接" => item.Category == "连接",
-                "仅订阅更新" => item.Category == "订阅",
-                "仅警告与错误" => item.IsWarningOrError,
+                1 => item.IsImportant,
+                2 => item.Category == "连接",
+                3 => item.Category == "订阅",
+                4 => item.IsWarningOrError,
                 _ => true
             };
             if (!matchMode) continue;
@@ -1164,18 +1220,56 @@ public partial class MainWindow : Window
     #region Settings Page
 
     private bool _syncingThemeUi;
+    private double _orbAngle;
 
-    private static readonly Geometry SunIconGeo = Geometry.Parse(
-        "M 12,7 A 5,5 0 1 0 12,17 A 5,5 0 1 0 12,7 M 12,1 L 12,3.5 M 12,20.5 L 12,23 M 4.2,4.2 L 6,6 M 18,18 L 19.8,19.8 M 1,12 L 3.5,12 M 20.5,12 L 23,12 M 4.2,19.8 L 6,18 M 18,6 L 19.8,4.2");
-    private static readonly Geometry MoonIconGeo = Geometry.Parse(
-        "M 12,3 A 7.5,7.5 0 1 0 20,14.5 A 6,6 0 1 1 12,3 Z");
-
-    private void UpdateThemeButtonText()
+    private void UpdateThemeOrbTooltip()
     {
-        if (ThemeIconPath != null)
-            ThemeIconPath.Data = ThemeManager.IsDark ? SunIconGeo : MoonIconGeo;
-        if (ThemeIconBtn != null)
-            ThemeIconBtn.ToolTip = ThemeManager.IsDark ? "切换浅色主题" : "切换深色主题";
+        if (ThemeIconBtn == null) return;
+        var modeName = ThemeManager.CurrentMode switch
+        {
+            "Light" => LocalizationManager.L("ThemeLight"),
+            "Dark" => LocalizationManager.L("ThemeDark"),
+            _ => LocalizationManager.L("ThemeSystem")
+        };
+        ThemeIconBtn.ToolTip = string.Format(LocalizationManager.L("TipThemeSwitch"), modeName);
+    }
+
+    private void UpdateThemeOrbUi(bool animate)
+    {
+        if (OrbTaiji == null || OrbBlack == null || OrbWhite == null) return;
+
+        var mode = ThemeManager.CurrentMode;
+        double targetTaiji = mode == "System" ? 1.0 : 0.0;
+        double targetBlack = mode == "Light" ? 1.0 : 0.0;
+        double targetWhite = mode == "Dark" ? 1.0 : 0.0;
+
+        if (!animate)
+        {
+            OrbTaiji.Opacity = targetTaiji;
+            OrbBlack.Opacity = targetBlack;
+            OrbWhite.Opacity = targetWhite;
+        }
+        else
+        {
+            var ease = new CubicEase { EasingMode = EasingMode.EaseInOut };
+            _orbAngle += 180;
+            OrbRotate.BeginAnimation(RotateTransform.AngleProperty,
+                new DoubleAnimation(_orbAngle, TimeSpan.FromMilliseconds(360)) { EasingFunction = ease });
+
+            var scaleAnim = new DoubleAnimationUsingKeyFrames();
+            scaleAnim.KeyFrames.Add(new EasingDoubleKeyFrame(0.72, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(110)), new QuadraticEase { EasingMode = EasingMode.EaseOut }));
+            scaleAnim.KeyFrames.Add(new EasingDoubleKeyFrame(1.10, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(250)), new QuadraticEase { EasingMode = EasingMode.EaseOut }));
+            scaleAnim.KeyFrames.Add(new EasingDoubleKeyFrame(1.0, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(360)), new QuadraticEase { EasingMode = EasingMode.EaseInOut }));
+            OrbScale.BeginAnimation(ScaleTransform.ScaleXProperty, scaleAnim);
+            OrbScale.BeginAnimation(ScaleTransform.ScaleYProperty, scaleAnim);
+
+            var fadeDur = TimeSpan.FromMilliseconds(240);
+            OrbTaiji.BeginAnimation(OpacityProperty, new DoubleAnimation(targetTaiji, fadeDur));
+            OrbBlack.BeginAnimation(OpacityProperty, new DoubleAnimation(targetBlack, fadeDur));
+            OrbWhite.BeginAnimation(OpacityProperty, new DoubleAnimation(targetWhite, fadeDur));
+        }
+
+        UpdateThemeOrbTooltip();
     }
 
     private void MinimizeBtn_Click(object sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;
@@ -1270,26 +1364,54 @@ public partial class MainWindow : Window
 
     private void ThemeToggleBtn_Click(object sender, RoutedEventArgs e)
     {
-        var next = ThemeManager.IsDark ? "Light" : "Dark";
-        ApplyAndSaveTheme(next);
+        var next = ThemeManager.GetNextMode(_config.Settings.Theme);
+        ApplyAndSaveTheme(next, animateOrb: true);
     }
 
     private void SetThemeCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (_syncingThemeUi || SetThemeCombo.SelectedIndex < 0) return;
-        var next = SetThemeCombo.SelectedIndex == 1 ? "Dark" : "Light";
-        ApplyAndSaveTheme(next);
+        var next = SetThemeCombo.SelectedIndex switch
+        {
+            1 => "Light",
+            2 => "Dark",
+            _ => "System"
+        };
+        ApplyAndSaveTheme(next, animateOrb: true);
     }
 
-    private void ApplyAndSaveTheme(string theme)
+    private void SetLanguageCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        _config.Settings.Theme = theme;
-        ThemeManager.ApplyTheme(theme);
-        UpdateThemeButtonText();
+        if (_syncingThemeUi || SetLanguageCombo.SelectedIndex < 0) return;
+        var lang = SetLanguageCombo.SelectedIndex switch
+        {
+            1 => "zh-CN",
+            2 => "zh-TW",
+            _ => "en"
+        };
+        _config.Settings.Language = lang;
+        LocalizationManager.ApplyLanguage(lang);
+        ApplyLocalizedDynamicStrings();
+        ConfigStore.Save(_config);
+    }
+
+    private void ApplyAndSaveTheme(string themeMode, bool animateOrb = true)
+    {
+        var normalized = ThemeManager.NormalizeMode(themeMode);
+        _config.Settings.Theme = normalized;
+        ThemeManager.ApplyTheme(normalized);
+        UpdateThemeOrbUi(animate: animateOrb);
 
         _syncingThemeUi = true;
         if (SetThemeCombo != null)
-            SetThemeCombo.SelectedIndex = ThemeManager.IsDark ? 1 : 0;
+        {
+            SetThemeCombo.SelectedIndex = normalized switch
+            {
+                "Light" => 1,
+                "Dark" => 2,
+                _ => 0
+            };
+        }
         _syncingThemeUi = false;
 
         ConfigStore.Save(_config);
@@ -1300,7 +1422,18 @@ public partial class MainWindow : Window
         var s = _config.Settings;
 
         _syncingThemeUi = true;
-        SetThemeCombo.SelectedIndex = string.Equals(s.Theme, "Dark", StringComparison.OrdinalIgnoreCase) ? 1 : 0;
+        SetThemeCombo.SelectedIndex = ThemeManager.NormalizeMode(s.Theme) switch
+        {
+            "Light" => 1,
+            "Dark" => 2,
+            _ => 0
+        };
+        SetLanguageCombo.SelectedIndex = LocalizationManager.NormalizeLanguage(s.Language) switch
+        {
+            "zh-CN" => 1,
+            "zh-TW" => 2,
+            _ => 0
+        };
         _syncingThemeUi = false;
 
         SetLaunchOnBootCheck.IsChecked = s.LaunchOnBoot;

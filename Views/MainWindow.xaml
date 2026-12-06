@@ -35,18 +35,18 @@
                                Margin="0,0,10,0" RenderOptions.BitmapScalingMode="HighQuality"/>
                         <StackPanel VerticalAlignment="Center">
                             <TextBlock Text="BeeX Flow" FontSize="17" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/>
-                            <TextBlock Text="多场景并发分流 · sing-box" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                            <TextBlock Text="{DynamicResource Str_AppSubtitle}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}"/>
                         </StackPanel>
                     </StackPanel>
                 </StackPanel>
 
                 <!-- Navigation Buttons -->
                 <StackPanel Grid.Row="1">
-                    <RadioButton x:Name="NavScenarios" Style="{StaticResource NavBtn}" Content="  多场景并发" IsChecked="True" Checked="Nav_Checked"/>
-                    <RadioButton x:Name="NavNodes" Style="{StaticResource NavBtn}" Content="  节点管理" Checked="Nav_Checked"/>
-                    <RadioButton x:Name="NavLogs" Style="{StaticResource NavBtn}" Content="  运行日志" Checked="Nav_Checked"/>
-                    <RadioButton x:Name="NavSettings" Style="{StaticResource NavBtn}" Content="  系统设置" Checked="Nav_Checked"/>
-                    <RadioButton x:Name="NavAbout" Style="{StaticResource NavBtn}" Content="  关于 BeeX Flow" Checked="Nav_Checked"/>
+                    <RadioButton x:Name="NavScenarios" Style="{StaticResource NavBtn}" Content="{DynamicResource Str_NavScenarios}" IsChecked="True" Checked="Nav_Checked"/>
+                    <RadioButton x:Name="NavNodes" Style="{StaticResource NavBtn}" Content="{DynamicResource Str_NavNodes}" Checked="Nav_Checked"/>
+                    <RadioButton x:Name="NavLogs" Style="{StaticResource NavBtn}" Content="{DynamicResource Str_NavLogs}" Checked="Nav_Checked"/>
+                    <RadioButton x:Name="NavSettings" Style="{StaticResource NavBtn}" Content="{DynamicResource Str_NavSettings}" Checked="Nav_Checked"/>
+                    <RadioButton x:Name="NavAbout" Style="{StaticResource NavBtn}" Content="{DynamicResource Str_NavAbout}" Checked="Nav_Checked"/>
                 </StackPanel>
 
                 <!-- Bottom Control Dock -->
@@ -57,15 +57,15 @@
                         <StackPanel>
                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                 <Ellipse x:Name="StatusDot" Width="9" Height="9" Fill="#64748B" Margin="0,0,8,0"/>
-                                <TextBlock x:Name="StatusTitleText" Text="已停止" FontSize="13" FontWeight="SemiBold"/>
+                                <TextBlock x:Name="StatusTitleText" Text="{DynamicResource Str_StatusStopped}" FontSize="13" FontWeight="SemiBold"/>
                             </StackPanel>
-                            <TextBlock x:Name="StatusSubText" Text="就绪 · 可同时启用多个场景" FontSize="11"
+                            <TextBlock x:Name="StatusSubText" Text="{DynamicResource Str_StatusReady}" FontSize="11"
                                        Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,4,0,0" TextWrapping="Wrap"/>
                         </StackPanel>
                     </Border>
 
                     <!-- Primary Start / Stop Button -->
-                    <Button x:Name="MainToggleBtn" Style="{StaticResource SuccessBtn}" Content="启动全部已启用场景"
+                    <Button x:Name="MainToggleBtn" Style="{StaticResource SuccessBtn}" Content="{DynamicResource Str_BtnStartAll}"
                             Height="42" FontSize="14" Click="MainToggle_Click"/>
                 </StackPanel>
             </Grid>
@@ -78,24 +78,43 @@
                 <RowDefinition Height="*"/>
             </Grid.RowDefinitions>
 
-            <!-- Custom Integrated Top Caption Bar (draggable, theme icon + min/max/close, zero duplicate logo) -->
+            <!-- Custom Integrated Top Caption Bar (draggable, Taiji 3-state theme orb + min/max/close) -->
             <Grid Grid.Row="0" Background="Transparent">
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,6,0">
-                    <!-- Flat Icon-only Theme Toggle right next to Minimize -->
-                    <Button x:Name="ThemeIconBtn" Style="{StaticResource CaptionBtn}" Click="ThemeToggleBtn_Click" ToolTip="切换浅色 / 深色主题">
-                        <Path x:Name="ThemeIconPath" Width="15" Height="15" Stretch="Uniform"
-                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
-                              StrokeThickness="1.7" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
-                              Data="M 12 3 A 7 7 0 1 0 19 14 A 5.5 5.5 0 1 1 12 3 Z"/>
+                    <!-- Animated Taiji (System) / Black Orb (Light) / White Orb (Dark) Theme Toggle -->
+                    <Button x:Name="ThemeIconBtn" Style="{StaticResource CaptionBtn}" Click="ThemeToggleBtn_Click" ToolTip="Theme">
+                        <Grid x:Name="ThemeOrbHost" Width="18" Height="18" RenderTransformOrigin="0.5,0.5">
+                            <Grid.RenderTransform>
+                                <TransformGroup>
+                                    <ScaleTransform x:Name="OrbScale" ScaleX="1" ScaleY="1"/>
+                                    <RotateTransform x:Name="OrbRotate" Angle="0"/>
+                                </TransformGroup>
+                            </Grid.RenderTransform>
+
+                            <!-- State 1: Follow System -> Taiji Yin-Yang -->
+                            <Canvas x:Name="OrbTaiji" Width="18" Height="18" Opacity="1">
+                                <Ellipse Canvas.Left="1" Canvas.Top="1" Width="16" Height="16" Fill="#F8FAFC" Stroke="#8C96A8" StrokeThickness="1.1"/>
+                                <Path Data="M 9,1 A 8,8 0 0 1 9,17 A 4,4 0 0 1 9,9 A 4,4 0 0 0 9,1 Z" Fill="#111827"/>
+                                <Ellipse Canvas.Left="7.6" Canvas.Top="3.6" Width="2.8" Height="2.8" Fill="#111827"/>
+                                <Ellipse Canvas.Left="7.6" Canvas.Top="11.6" Width="2.8" Height="2.8" Fill="#F8FAFC"/>
+                                <Ellipse Canvas.Left="1" Canvas.Top="1" Width="16" Height="16" Fill="Transparent" Stroke="#8C96A8" StrokeThickness="1.1"/>
+                            </Canvas>
+
+                            <!-- State 2: Light Theme -> Solid Black Orb -->
+                            <Ellipse x:Name="OrbBlack" Width="16" Height="16" Fill="#111827" Stroke="#334155" StrokeThickness="1.1" Opacity="0"/>
+
+                            <!-- State 3: Dark Theme -> Solid White Orb -->
+                            <Ellipse x:Name="OrbWhite" Width="16" Height="16" Fill="#F8FAFC" Stroke="#CBD5E1" StrokeThickness="1.1" Opacity="0"/>
+                        </Grid>
                     </Button>
-                    <Button Style="{StaticResource CaptionBtn}" Click="MinimizeBtn_Click" ToolTip="最小化">
+                    <Button Style="{StaticResource CaptionBtn}" Click="MinimizeBtn_Click" ToolTip="{DynamicResource Str_TipMinimize}">
                         <Path Data="M 0 0 L 10 0" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.3"/>
                     </Button>
-                    <Button x:Name="MaximizeBtn" Style="{StaticResource CaptionBtn}" Click="MaximizeBtn_Click" ToolTip="最大化 / 还原">
+                    <Button x:Name="MaximizeBtn" Style="{StaticResource CaptionBtn}" Click="MaximizeBtn_Click" ToolTip="{DynamicResource Str_TipMaximize}">
                         <Path x:Name="MaximizeIconPath" Data="M 0 0 L 10 0 L 10 10 L 0 10 Z"
                               Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.2"/>
                     </Button>
-                    <Button Style="{StaticResource CaptionCloseBtn}" Click="CloseBtn_Click" ToolTip="关闭">
+                    <Button Style="{StaticResource CaptionCloseBtn}" Click="CloseBtn_Click" ToolTip="{DynamicResource Str_TipClose}">
                         <Path Data="M 0 0 L 10 10 M 10 0 L 0 10"
                               Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.35"/>
                     </Button>
@@ -119,16 +138,15 @@
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
-                        <TextBlock Grid.Column="0" Text="多场景并发分流" FontSize="22" FontWeight="Bold" VerticalAlignment="Center"/>
+                        <TextBlock Grid.Column="0" Text="{DynamicResource Str_ScenariosTitle}" FontSize="22" FontWeight="Bold" VerticalAlignment="Center"/>
                         <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                            <Button Content="+ 新建场景" Style="{StaticResource PrimaryBtn}" Margin="0,0,8,0" Click="AddScenario_Click"/>
-                            <Button Content="全部启用" Margin="0,0,8,0" Click="EnableAllScenarios_Click"/>
-                            <Button Content="全部停用" Margin="0,0,8,0" Click="DisableAllScenarios_Click"/>
-                            <Button x:Name="ReloadBtn" Content="重载生效" Click="ReloadCore_Click"
-                                    ToolTip="修改场景开关或节点后立即重新生成配置并生效"/>
+                            <Button Content="{DynamicResource Str_BtnNewScenario}" Style="{StaticResource PrimaryBtn}" Margin="0,0,8,0" Click="AddScenario_Click"/>
+                            <Button Content="{DynamicResource Str_BtnEnableAll}" Margin="0,0,8,0" Click="EnableAllScenarios_Click"/>
+                            <Button Content="{DynamicResource Str_BtnDisableAll}" Margin="0,0,8,0" Click="DisableAllScenarios_Click"/>
+                            <Button x:Name="ReloadBtn" Content="{DynamicResource Str_BtnReload}" Click="ReloadCore_Click"/>
                         </StackPanel>
                     </Grid>
-                    <TextBlock Text="勾选多个场景即可同时生效：不同软件走不同代理节点，未命中的软件默认全部直连。"
+                    <TextBlock Text="{DynamicResource Str_ScenariosDesc}"
                                FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,6,0,0" TextWrapping="Wrap"/>
                 </StackPanel>
 
@@ -137,9 +155,9 @@
                         Background="{DynamicResource BgWarnBannerBrush}" BorderBrush="{DynamicResource BorderWarnBannerBrush}" BorderThickness="1" CornerRadius="8"
                         Padding="12,8" Margin="0,0,0,12">
                     <Grid>
-                        <TextBlock Text="场景或节点配置已变更，点击右侧「立即重载」使新规则生效。"
+                        <TextBlock Text="{DynamicResource Str_DirtyBannerText}"
                                    Foreground="{DynamicResource FgWarnBannerBrush}" VerticalAlignment="Center" FontSize="12"/>
-                        <Button Content="立即重载" HorizontalAlignment="Right" Padding="12,4" FontSize="12"
+                        <Button Content="{DynamicResource Str_BtnReloadNow}" HorizontalAlignment="Right" Padding="12,4" FontSize="12"
                                 Style="{StaticResource PrimaryBtn}" Click="ReloadCore_Click"/>
                     </Grid>
                 </Border>
@@ -172,7 +190,7 @@
                                                 </Border>
                                                 <Border Background="{DynamicResource BgUuBtnBrush}" CornerRadius="5" Padding="7,2"
                                                         Visibility="{Binding PinToTrayVisibility}">
-                                                    <TextBlock Text="托盘快捷" FontSize="11" Foreground="{DynamicResource FgUuBtnBrush}" FontWeight="SemiBold"/>
+                                                    <TextBlock Text="{DynamicResource Str_BadgeTrayPin}" FontSize="11" Foreground="{DynamicResource FgUuBtnBrush}" FontWeight="SemiBold"/>
                                                 </Border>
                                             </StackPanel>
                                             <TextBlock Text="{Binding RulesSummary}" FontSize="12"
@@ -181,8 +199,8 @@
                                         </StackPanel>
 
                                         <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
-                                            <Button Content="编辑" Padding="12,5" Margin="0,0,6,0" Tag="{Binding}" Click="EditScenario_Click"/>
-                                            <Button Content="删除" Padding="12,5" Tag="{Binding}" Click="DeleteScenario_Click"/>
+                                            <Button Content="{DynamicResource Str_BtnEdit}" Padding="12,5" Margin="0,0,6,0" Tag="{Binding}" Click="EditScenario_Click"/>
+                                            <Button Content="{DynamicResource Str_BtnDelete}" Padding="12,5" Tag="{Binding}" Click="DeleteScenario_Click"/>
                                         </StackPanel>
                                     </Grid>
                                 </Border>
@@ -206,16 +224,16 @@
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
-                        <TextBlock Grid.Column="0" Text="节点管理" FontSize="22" FontWeight="Bold" VerticalAlignment="Center"/>
+                        <TextBlock Grid.Column="0" Text="{DynamicResource Str_NodesTitle}" FontSize="22" FontWeight="Bold" VerticalAlignment="Center"/>
                         <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                            <Button Content="剪贴板导入" Style="{StaticResource PrimaryBtn}" Margin="0,0,8,0" Click="ImportClipboard_Click"/>
-                            <Button Content="订阅管理" Margin="0,0,8,0" Click="ManageSubscriptions_Click"/>
-                            <Button Content="+ 手动添加" Margin="0,0,8,0" Click="AddNode_Click"/>
-                            <Button x:Name="TestLatencyBtn" Content="全部测速" Margin="0,0,8,0" Click="TestAllLatency_Click"/>
-                            <Button Content="删除选中" Style="{StaticResource DangerBtn}" Click="DeleteNode_Click"/>
+                            <Button Content="{DynamicResource Str_BtnImportClip}" Style="{StaticResource PrimaryBtn}" Margin="0,0,8,0" Click="ImportClipboard_Click"/>
+                            <Button Content="{DynamicResource Str_BtnSubscriptions}" Margin="0,0,8,0" Click="ManageSubscriptions_Click"/>
+                            <Button Content="{DynamicResource Str_BtnAddNode}" Margin="0,0,8,0" Click="AddNode_Click"/>
+                            <Button x:Name="TestLatencyBtn" Content="{DynamicResource Str_BtnTestAll}" Margin="0,0,8,0" Click="TestAllLatency_Click"/>
+                            <Button Content="{DynamicResource Str_BtnDeleteSelected}" Style="{StaticResource DangerBtn}" Click="DeleteNode_Click"/>
                         </StackPanel>
                     </Grid>
-                    <TextBlock Text="支持 Shadowsocks(含SS-2022) / VLESS+Reality / VMess / Trojan / SOCKS5 / Hysteria2"
+                    <TextBlock Text="{DynamicResource Str_NodesDesc}"
                                FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,6,0,0" TextWrapping="Wrap"/>
                 </StackPanel>
 
@@ -228,9 +246,9 @@
                         <ColumnDefinition Width="170"/>
                         <ColumnDefinition Width="*"/>
                     </Grid.ColumnDefinitions>
-                    <CheckBox x:Name="SelectAllNodesCheck" Grid.Column="0" Content="全选"
+                    <CheckBox x:Name="SelectAllNodesCheck" Grid.Column="0" Content="{DynamicResource Str_CheckSelectAll}"
                               Click="SelectAllNodes_Click" VerticalAlignment="Center"/>
-                    <TextBox x:Name="NodeSearchBox" Grid.Column="2" TextChanged="NodeSearchBox_TextChanged" ToolTip="搜索节点名称或地址"/>
+                    <TextBox x:Name="NodeSearchBox" Grid.Column="2" TextChanged="NodeSearchBox_TextChanged"/>
                     <ComboBox x:Name="NodeGroupFilterCombo" Grid.Column="4" SelectionChanged="NodeFilter_Changed"/>
                     <TextBlock x:Name="NodeCountText" Grid.Column="5" HorizontalAlignment="Right" VerticalAlignment="Center"
                                Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12"/>
@@ -239,16 +257,16 @@
                 <DataGrid x:Name="NodesGrid" Grid.Row="2" MouseDoubleClick="NodesGrid_DoubleClick">
                     <DataGrid.ContextMenu>
                         <ContextMenu>
-                            <MenuItem Header="编辑节点" Click="EditNode_Click"/>
-                            <MenuItem Header="测试 TCP 延迟" Click="TestSingleLatency_Click"/>
-                            <MenuItem Header="全选当前列表" Click="SelectAllMenu_Click"/>
-                            <MenuItem Header="取消全选" Click="DeselectAllMenu_Click"/>
+                            <MenuItem Header="{DynamicResource Str_MenuEditNode}" Click="EditNode_Click"/>
+                            <MenuItem Header="{DynamicResource Str_MenuTestNode}" Click="TestSingleLatency_Click"/>
+                            <MenuItem Header="{DynamicResource Str_MenuSelectAll}" Click="SelectAllMenu_Click"/>
+                            <MenuItem Header="{DynamicResource Str_MenuDeselectAll}" Click="DeselectAllMenu_Click"/>
                             <Separator/>
-                            <MenuItem Header="删除选中 / 勾选节点" Click="DeleteNode_Click"/>
+                            <MenuItem Header="{DynamicResource Str_MenuDeleteChecked}" Click="DeleteNode_Click"/>
                         </ContextMenu>
                     </DataGrid.ContextMenu>
                     <DataGrid.Columns>
-                        <DataGridTemplateColumn Header="选" Width="46">
+                        <DataGridTemplateColumn x:Name="ColNodeSelect" Header="Sel" Width="46">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
                                     <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
@@ -256,11 +274,11 @@
                                 </DataTemplate>
                             </DataGridTemplateColumn.CellTemplate>
                         </DataGridTemplateColumn>
-                        <DataGridTextColumn Header="协议" Binding="{Binding ProtocolLabel}" Width="110"/>
-                        <DataGridTextColumn Header="节点名称" Binding="{Binding Name}" Width="*"/>
-                        <DataGridTextColumn Header="服务器地址" Binding="{Binding EndpointSummary}" Width="180"/>
-                        <DataGridTextColumn Header="分组" Binding="{Binding Group}" Width="110"/>
-                        <DataGridTextColumn Header="延迟" Binding="{Binding LatencyText}" Width="78"/>
+                        <DataGridTextColumn x:Name="ColNodeProto" Header="Protocol" Binding="{Binding ProtocolLabel}" Width="110"/>
+                        <DataGridTextColumn x:Name="ColNodeName" Header="Name" Binding="{Binding Name}" Width="*"/>
+                        <DataGridTextColumn x:Name="ColNodeEndpoint" Header="Server" Binding="{Binding EndpointSummary}" Width="180"/>
+                        <DataGridTextColumn x:Name="ColNodeGroup" Header="Group" Binding="{Binding Group}" Width="110"/>
+                        <DataGridTextColumn x:Name="ColNodeLatency" Header="Latency" Binding="{Binding LatencyText}" Width="78"/>
                     </DataGrid.Columns>
                 </DataGrid>
             </Grid>
@@ -279,14 +297,14 @@
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
-                        <TextBlock Grid.Column="0" Text="运行日志" FontSize="22" FontWeight="Bold" VerticalAlignment="Center"/>
+                        <TextBlock Grid.Column="0" Text="{DynamicResource Str_LogsTitle}" FontSize="22" FontWeight="Bold" VerticalAlignment="Center"/>
                         <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                            <Button Content="查看 sing-box 配置" Margin="0,0,8,0" Click="ViewGeneratedConfig_Click"/>
-                            <Button Content="复制日志" Margin="0,0,8,0" Click="CopyLogs_Click"/>
-                            <Button Content="清空日志" Click="ClearLogs_Click"/>
+                            <Button Content="{DynamicResource Str_BtnViewConfig}" Margin="0,0,8,0" Click="ViewGeneratedConfig_Click"/>
+                            <Button Content="{DynamicResource Str_BtnCopyLogs}" Margin="0,0,8,0" Click="CopyLogs_Click"/>
+                            <Button Content="{DynamicResource Str_BtnClearLogs}" Click="ClearLogs_Click"/>
                         </StackPanel>
                     </Grid>
-                    <TextBlock Text="已自动清理终端乱码并将节点 ID 翻译为实际名称，支持按类别筛选。"
+                    <TextBlock Text="{DynamicResource Str_LogsDesc}"
                                FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,5,0,0"/>
                 </StackPanel>
 
@@ -298,15 +316,15 @@
                         <ColumnDefinition Width="*"/>
                     </Grid.ColumnDefinitions>
                     <ComboBox x:Name="LogCategoryFilterCombo" Grid.Column="0" SelectionChanged="LogFilter_Changed"/>
-                    <TextBox x:Name="LogSearchBox" Grid.Column="2" TextChanged="LogFilter_Changed" ToolTip="按关键字搜索日志内容"/>
-                    <CheckBox x:Name="LogAutoScrollCheck" Grid.Column="3" Content="自动滚动到底部" IsChecked="True"
+                    <TextBox x:Name="LogSearchBox" Grid.Column="2" TextChanged="LogFilter_Changed"/>
+                    <CheckBox x:Name="LogAutoScrollCheck" Grid.Column="3" Content="{DynamicResource Str_CheckAutoScroll}" IsChecked="True"
                               HorizontalAlignment="Right" VerticalAlignment="Center"/>
                 </Grid>
 
                 <DataGrid x:Name="LogsGrid" Grid.Row="2" RowHeight="32" SelectionMode="Extended">
                     <DataGrid.Columns>
-                        <DataGridTextColumn Header="时间" Binding="{Binding Time}" Width="78"/>
-                        <DataGridTemplateColumn Header="类别" Width="82">
+                        <DataGridTextColumn x:Name="ColLogTime" Header="Time" Binding="{Binding Time}" Width="78"/>
+                        <DataGridTemplateColumn x:Name="ColLogCategory" Header="Type" Width="82">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
                                     <Border Background="{Binding BadgeBg}" CornerRadius="4" Padding="7,2"
@@ -317,7 +335,7 @@
                                 </DataTemplate>
                             </DataGridTemplateColumn.CellTemplate>
                         </DataGridTemplateColumn>
-                        <DataGridTextColumn Header="事件 / 连接详情" Binding="{Binding Message}" Width="*"/>
+                        <DataGridTextColumn x:Name="ColLogDetail" Header="Event / Connection Details" Binding="{Binding Message}" Width="*"/>
                     </DataGrid.Columns>
                 </DataGrid>
             </Grid>
@@ -325,14 +343,14 @@
             <!-- ================= PAGE 5: SETTINGS ================= -->
             <ScrollViewer x:Name="SettingsView" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
                 <StackPanel>
-                    <TextBlock Text="系统设置" FontSize="22" FontWeight="Bold" Margin="0,0,0,16"/>
+                    <TextBlock Text="{DynamicResource Str_SettingsTitle}" FontSize="22" FontWeight="Bold" Margin="0,0,0,16"/>
 
                     <!-- Backup Export & Drag-Drop Import -->
                     <Border Background="{DynamicResource BgCardBrush}" BorderBrush="{DynamicResource BorderInfoBrush}"
                             BorderThickness="1" CornerRadius="10" Padding="16" Margin="0,0,0,14">
                         <StackPanel>
-                            <TextBlock Text="配置一键导出与免解压导入 (.zip)" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,6"/>
-                            <TextBlock Text="一键打包导出全部节点、场景、订阅与系统设置；将 .zip 压缩包直接拖入本软件任意位置即可一键导入（同名覆盖，不同名增量添加，无需解压）。"
+                            <TextBlock Text="{DynamicResource Str_BackupHeader}" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,6"/>
+                            <TextBlock Text="{DynamicResource Str_BackupDesc}"
                                        FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,0,0,12"/>
                             <Border Background="{DynamicResource BgInfoPanelBrush}" BorderBrush="{DynamicResource BorderInfoBrush}" BorderThickness="1" CornerRadius="8" Padding="14,12">
                                 <Grid>
@@ -341,34 +359,39 @@
                                         <ColumnDefinition Width="Auto"/>
                                     </Grid.ColumnDefinitions>
                                     <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,12,0">
-                                        <TextBlock Text="直接拖入配置压缩包 (.zip) 到窗口任意位置" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource AccentLinkBrush}" TextWrapping="Wrap"/>
-                                        <TextBlock Text="或点击右侧按钮手动导出 / 选择压缩包导入" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                                        <TextBlock Text="{DynamicResource Str_BackupDropTitle}" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource AccentLinkBrush}" TextWrapping="Wrap"/>
+                                        <TextBlock Text="{DynamicResource Str_BackupDropSub}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,2,0,0" TextWrapping="Wrap"/>
                                     </StackPanel>
                                     <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                                        <Button Content="一键导出全部配置 (.zip)" Style="{StaticResource PrimaryBtn}" Margin="0,0,8,0" Click="ExportBackupZip_Click"/>
-                                        <Button Content="选择 .zip 导入" Click="ImportBackupZip_Click"/>
+                                        <Button Content="{DynamicResource Str_BtnExportZip}" Style="{StaticResource PrimaryBtn}" Margin="0,0,8,0" Click="ExportBackupZip_Click"/>
+                                        <Button Content="{DynamicResource Str_BtnImportZip}" Click="ImportBackupZip_Click"/>
                                     </StackPanel>
                                 </Grid>
                             </Border>
                         </StackPanel>
                     </Border>
 
-                    <!-- Appearance Theme Card -->
+                    <!-- Appearance & Language Card -->
                     <Border Background="{DynamicResource BgCardBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}"
                             BorderThickness="1" CornerRadius="10" Padding="16" Margin="0,0,0,14">
-                        <Grid>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*"/>
-                                <ColumnDefinition Width="220"/>
-                            </Grid.ColumnDefinitions>
-                            <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,12,0">
-                                <TextBlock Text="界面外观主题" FontSize="14" FontWeight="SemiBold"/>
-                                <TextBlock Text="支持浅色与深色双主题实时切换，含 Windows 11 原生深色标题栏。"
-                                           FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,4,0,0"/>
-                            </StackPanel>
-                            <ComboBox x:Name="SetThemeCombo" Grid.Column="1" VerticalAlignment="Center"
-                                      SelectionChanged="SetThemeCombo_SelectionChanged"/>
-                        </Grid>
+                        <StackPanel>
+                            <TextBlock Text="{DynamicResource Str_AppearanceHeader}" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,12"/>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="16"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0">
+                                    <TextBlock Text="{DynamicResource Str_ThemeLabel}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,5"/>
+                                    <ComboBox x:Name="SetThemeCombo" SelectionChanged="SetThemeCombo_SelectionChanged"/>
+                                </StackPanel>
+                                <StackPanel Grid.Column="2">
+                                    <TextBlock Text="{DynamicResource Str_LangLabel}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,5"/>
+                                    <ComboBox x:Name="SetLanguageCombo" SelectionChanged="SetLanguageCombo_SelectionChanged"/>
+                                </StackPanel>
+                            </Grid>
+                        </StackPanel>
                     </Border>
 
                     <!-- Official Core Management Card -->
@@ -380,11 +403,11 @@
                                 <ColumnDefinition Width="Auto"/>
                             </Grid.ColumnDefinitions>
                             <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,12,0">
-                                <TextBlock Text="官方内核管理（SagerNet/sing-box + Wintun）" FontSize="14" FontWeight="SemiBold"/>
-                                <TextBlock x:Name="CoreStatusText" Text="检测中..." FontSize="12"
+                                <TextBlock Text="{DynamicResource Str_CoreHeader}" FontSize="14" FontWeight="SemiBold"/>
+                                <TextBlock x:Name="CoreStatusText" Text="..." FontSize="12"
                                            Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,4,0,0" TextWrapping="Wrap"/>
                             </StackPanel>
-                            <Button x:Name="UpdateCoreBtn" Grid.Column="1" Content="一键安装 / 更新官方内核"
+                            <Button x:Name="UpdateCoreBtn" Grid.Column="1" Content="{DynamicResource Str_BtnUpdateCore}"
                                     Style="{StaticResource PrimaryBtn}" VerticalAlignment="Center" Click="UpdateOfficialCore_Click"/>
                         </Grid>
                     </Border>
@@ -393,24 +416,24 @@
                     <Border Background="{DynamicResource BgCardBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}"
                             BorderThickness="1" CornerRadius="10" Padding="16" Margin="0,0,0,14">
                         <StackPanel>
-                            <TextBlock Text="开机自启与托盘" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,12"/>
+                            <TextBlock Text="{DynamicResource Str_StartupHeader}" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,12"/>
                             <CheckBox x:Name="SetLaunchOnBootCheck" Style="{StaticResource ToggleSwitch}"
-                                      Content="开机自动启动 BeeX Flow（任务计划最高权限，静默免 UAC 弹窗）"
+                                      Content="{DynamicResource Str_CheckBoot}"
                                       Margin="0,0,0,12"/>
                             <CheckBox x:Name="SetAutoStartScenariosCheck" Style="{StaticResource ToggleSwitch}"
-                                      Content="打开软件时，自动启动所有已开启的场景（含手动打开与开机自启）"
+                                      Content="{DynamicResource Str_CheckAutoStart}"
                                       Margin="0,0,0,12"/>
                             <CheckBox x:Name="SetStartMinimizedCheck" Style="{StaticResource ToggleSwitch}"
-                                      Content="开机自启时最小化到系统托盘"
+                                      Content="{DynamicResource Str_CheckStartMin}"
                                       Margin="0,0,0,12"/>
                             <CheckBox x:Name="SetMinimizeOnCloseCheck" Style="{StaticResource ToggleSwitch}"
-                                      Content="点击窗口关闭按钮时最小化到系统托盘（不退出）"
+                                      Content="{DynamicResource Str_CheckCloseMin}"
                                       Margin="0,0,0,12"/>
                             <CheckBox x:Name="SetAutoUpdateSubsOnStartupCheck" Style="{StaticResource ToggleSwitch}"
-                                      Content="每次启动软件时自动拉取更新订阅（直连失败自动走 127.0.0.1:10808）"
+                                      Content="{DynamicResource Str_CheckSubStartup}"
                                       Margin="0,0,0,12"/>
                             <CheckBox x:Name="SetAutoUpdateSubsDaily7AmCheck" Style="{StaticResource ToggleSwitch}"
-                                      Content="软件持续在线时，每天早上 7:00 自动拉取更新订阅（直连失败自动走 10808）"/>
+                                      Content="{DynamicResource Str_CheckSubDaily}"/>
                         </StackPanel>
                     </Border>
 
@@ -418,10 +441,10 @@
                     <Border Background="{DynamicResource BgCardBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}"
                             BorderThickness="1" CornerRadius="10" Padding="16" Margin="0,0,0,14">
                         <StackPanel>
-                            <TextBlock Text="TUN 网络与 DNS 设置" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,12"/>
+                            <TextBlock Text="{DynamicResource Str_NetworkHeader}" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,12"/>
 
                             <CheckBox x:Name="SetBypassPrivateCheck" Style="{StaticResource ToggleSwitch}"
-                                      Content="绕过局域网及私有 IP 地址（推荐开启，防本地代理回环）"
+                                      Content="{DynamicResource Str_CheckBypassPrivate}"
                                       Margin="0,0,0,14"/>
 
                             <Grid Margin="0,0,0,10">
@@ -431,11 +454,11 @@
                                     <ColumnDefinition Width="*"/>
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Grid.Column="0">
-                                    <TextBlock Text="直连 DNS（国内默认）" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4"/>
+                                    <TextBlock Text="{DynamicResource Str_DirectDnsLabel}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4"/>
                                     <TextBox x:Name="SetDirectDnsBox"/>
                                 </StackPanel>
                                 <StackPanel Grid.Column="2">
-                                    <TextBlock Text="远程防污染 DoH DNS（海外场景用）" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4"/>
+                                    <TextBlock Text="{DynamicResource Str_RemoteDnsLabel}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4"/>
                                     <TextBox x:Name="SetRemoteDnsBox"/>
                                 </StackPanel>
                             </Grid>
@@ -447,24 +470,24 @@
                                     <ColumnDefinition Width="*"/>
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Grid.Column="0">
-                                    <TextBlock Text="TUN 协议栈" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4"/>
+                                    <TextBlock Text="{DynamicResource Str_TunStackLabel}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4"/>
                                     <ComboBox x:Name="SetTunStackCombo"/>
                                 </StackPanel>
                                 <StackPanel Grid.Column="2">
-                                    <TextBlock Text="TUN MTU" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4"/>
+                                    <TextBlock Text="{DynamicResource Str_TunMtuLabel}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4"/>
                                     <TextBox x:Name="SetTunMtuBox"/>
                                 </StackPanel>
                             </Grid>
 
-                            <TextBlock Text="拉取订阅时优先使用的代理（留空则先直连，失败自动回退 127.0.0.1:10808）" FontSize="12"
+                            <TextBlock Text="{DynamicResource Str_SubProxyLabel}" FontSize="12"
                                        Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4"/>
                             <TextBox x:Name="SetSubProxyBox"/>
                         </StackPanel>
                     </Border>
 
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                        <Button Content="打开数据目录 (data)" Margin="0,0,10,0" Click="OpenDataDir_Click"/>
-                        <Button Content="保存全部设置" Style="{StaticResource PrimaryBtn}" Padding="18,9" Click="SaveSettings_Click"/>
+                        <Button Content="{DynamicResource Str_BtnOpenData}" Margin="0,0,10,0" Click="OpenDataDir_Click"/>
+                        <Button Content="{DynamicResource Str_BtnSaveSettings}" Style="{StaticResource PrimaryBtn}" Padding="18,9" Click="SaveSettings_Click"/>
                     </StackPanel>
                 </StackPanel>
             </ScrollViewer>
@@ -472,7 +495,7 @@
             <!-- ================= PAGE 6: ABOUT ================= -->
             <ScrollViewer x:Name="AboutView" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
                 <StackPanel>
-                    <TextBlock Text="关于 BeeX Flow" FontSize="22" FontWeight="Bold" Margin="0,0,0,16"/>
+                    <TextBlock Text="{DynamicResource Str_AboutTitle}" FontSize="22" FontWeight="Bold" Margin="0,0,0,16"/>
 
                     <!-- Hero Software Card -->
                     <Border Background="{DynamicResource BgCardBrush}" BorderBrush="{DynamicResource BorderInfoBrush}"
@@ -489,15 +512,15 @@
                                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                     <TextBlock Text="BeeX Flow" FontSize="22" FontWeight="Bold" Margin="0,0,10,0"/>
                                     <Border Background="{DynamicResource BgBadgePrimaryBrush}" CornerRadius="5" Padding="8,2" Margin="0,0,6,0" VerticalAlignment="Center">
-                                        <TextBlock Text="v0.1.0" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource FgBadgePrimaryBrush}"/>
+                                        <TextBlock x:Name="AboutVersionText" Text="v0.1.1" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource FgBadgePrimaryBrush}"/>
                                     </Border>
                                     <Border Background="{DynamicResource BgSuccessBadgeBrush}" CornerRadius="5" Padding="8,2" VerticalAlignment="Center">
-                                        <TextBlock Text="GPL-3.0 开源" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource FgSuccessBadgeBrush}"/>
+                                        <TextBlock Text="{DynamicResource Str_AboutLicensePill}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource FgSuccessBadgeBrush}"/>
                                     </Border>
                                 </StackPanel>
                                 <TextBlock Margin="0,8,0,0" FontSize="13" LineHeight="21" TextWrapping="Wrap"
                                            Foreground="{DynamicResource TextSecondaryBrush}"
-                                           Text="BeeX Flow 是一款基于 sing-box 与 Wintun 的 Windows 原生 WPF 多场景并发分流客户端。支持同时启用多个独立进程/目录分流场景，让不同桌面软件、远程办公服务与游戏各自走不同的代理节点，未命中流量默认直连；支持单场景零中断热开关、现代 WPF 托盘快捷菜单、全协议节点与定时订阅更新、官方内核一键更新以及一键 ZIP 全量配置备份导入。"/>
+                                           Text="{DynamicResource Str_AboutSoftwareDesc}"/>
                             </StackPanel>
                         </Grid>
                     </Border>
@@ -514,9 +537,9 @@
                                 <TextBlock Text="BeeX Labs" FontSize="15" FontWeight="Bold"/>
                                 <TextBlock Margin="0,5,0,0" FontSize="12.5" LineHeight="20" TextWrapping="Wrap"
                                            Foreground="{DynamicResource TextSecondaryBrush}"
-                                           Text="BeeX Labs 是一个专注实用桌面工具、高效工作流与开源工程实践的独立技术团队。"/>
+                                           Text="{DynamicResource Str_AboutOrgDesc}"/>
                             </StackPanel>
-                            <Button Grid.Column="1" Content="访问官方 GitHub (beex-labs)" Style="{StaticResource PrimaryBtn}"
+                            <Button Grid.Column="1" Content="{DynamicResource Str_BtnVisitOrg}" Style="{StaticResource PrimaryBtn}"
                                     VerticalAlignment="Center" Tag="https://github.com/beex-labs" Click="OpenUrl_Click"/>
                         </Grid>
                     </Border>
@@ -525,7 +548,7 @@
                     <Border Background="{DynamicResource BgCardBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}"
                             BorderThickness="1" CornerRadius="10" Padding="18" Margin="0,0,0,14">
                         <StackPanel>
-                            <TextBlock Text="协作者" FontSize="15" FontWeight="Bold" Margin="0,0,0,10"/>
+                            <TextBlock Text="{DynamicResource Str_AboutCollabHeader}" FontSize="15" FontWeight="Bold" Margin="0,0,0,10"/>
                             <WrapPanel>
                                 <Button Margin="0,0,10,8" Padding="14,9" Tag="https://github.com/windzxy" Click="OpenUrl_Click">
                                     <StackPanel Orientation="Horizontal">
@@ -547,14 +570,14 @@
                     <Border Background="{DynamicResource BgCardBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}"
                             BorderThickness="1" CornerRadius="10" Padding="18">
                         <StackPanel>
-                            <TextBlock Text="开源软件与第三方组件声明" FontSize="15" FontWeight="Bold" Margin="0,0,0,8"/>
+                            <TextBlock Text="{DynamicResource Str_AboutOssHeader}" FontSize="15" FontWeight="Bold" Margin="0,0,0,8"/>
                             <TextBlock FontSize="12.5" LineHeight="21" TextWrapping="Wrap"
                                        Foreground="{DynamicResource TextSecondaryBrush}"
-                                       Text="• BeeX Flow 主程序源代码采用 GNU General Public License v3.0 (GPL-3.0) 协议开源。&#x0a;• sing-box（SagerNet/sing-box）：独立官方原版核心进程调用，遵循 GPL-3.0 开源协议。&#x0a;• Wintun（WireGuard LLC / Jason A. Donenfeld）：官方预编译签名驱动库，源码为 GPL-2.0，预编译版遵循 Wintun Prebuilt Binaries License。&#x0a;&#x0a;免责声明：本软件仅用于合法的网络开发调试、多线路分流与远程办公加速，请严格遵守当地法律法规。"/>
+                                       Text="{DynamicResource Str_AboutOssBody}"/>
                             <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
-                                <Button Content="查看 LICENSE (GPL-3.0)" Margin="0,0,8,0" Click="OpenLicense_Click"/>
-                                <Button Content="查看第三方开源声明" Margin="0,0,8,0" Click="OpenThirdPartyNotices_Click"/>
-                                <Button Content="访问 sing-box 项目" Tag="https://github.com/SagerNet/sing-box" Click="OpenUrl_Click"/>
+                                <Button Content="{DynamicResource Str_BtnViewLicense}" Margin="0,0,8,0" Click="OpenLicense_Click"/>
+                                <Button Content="{DynamicResource Str_BtnViewThirdParty}" Margin="0,0,8,0" Click="OpenThirdPartyNotices_Click"/>
+                                <Button Content="{DynamicResource Str_BtnVisitSingBox}" Tag="https://github.com/SagerNet/sing-box" Click="OpenUrl_Click"/>
                             </StackPanel>
                         </StackPanel>
                     </Border>

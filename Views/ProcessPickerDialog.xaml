@@ -1,7 +1,7 @@
 <Window x:Class="BeeXFlow.Views.ProcessPickerDialog"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="选择正在运行的进程" Width="700" Height="520"
+        Title="{DynamicResource Str_DlgProcTitle}" Width="700" Height="520"
         Icon="pack://application:,,,/Assets/app.ico"
         Background="{DynamicResource BgDeepBrush}" Foreground="{DynamicResource TextPrimaryBrush}"
         FontFamily="Microsoft YaHei UI, Segoe UI"
@@ -20,9 +20,9 @@
                 <ColumnDefinition Width="Auto"/>
             </Grid.ColumnDefinitions>
             <TextBox x:Name="SearchBox" Grid.Column="0" TextChanged="SearchBox_TextChanged" ToolTip="按进程名、窗口标题或路径筛选"/>
-            <CheckBox x:Name="WindowOnlyCheck" Grid.Column="1" Content="仅显示有窗口程序"
+            <CheckBox x:Name="WindowOnlyCheck" Grid.Column="1" Content="{DynamicResource Str_DlgProcWindowOnly}"
                       VerticalAlignment="Center" Margin="12,0" Checked="FilterChanged" Unchecked="FilterChanged"/>
-            <Button Grid.Column="2" Content="刷新" Click="Refresh_Click"/>
+            <Button Grid.Column="2" Content="{DynamicResource Str_DlgProcRefresh}" Click="Refresh_Click"/>
         </Grid>
 
         <DataGrid x:Name="ProcessGrid" Grid.Row="1" SelectionMode="Extended" IsReadOnly="True">
@@ -42,8 +42,8 @@
         </DataGrid>
 
         <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,14,0,0">
-            <Button Content="取消" Width="88" Margin="0,0,10,0" Click="Cancel_Click"/>
-            <Button Content="添加选中进程" Style="{StaticResource PrimaryBtn}" Width="120" Click="Confirm_Click"/>
+            <Button Content="{DynamicResource Str_DlgCancel}" Width="88" Margin="0,0,10,0" Click="Cancel_Click"/>
+            <Button Content="{DynamicResource Str_DlgProcAddSelected}" Style="{StaticResource PrimaryBtn}" Width="120" Click="Confirm_Click"/>
         </StackPanel>
     </Grid>
 </Window>

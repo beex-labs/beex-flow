@@ -76,7 +76,7 @@
 
             <!-- Pinned Quick Scenarios -->
             <StackPanel x:Name="PinnedSection">
-                <TextBlock Text="快捷场景（独立热开关）" FontSize="11" FontWeight="SemiBold"
+                <TextBlock Text="{DynamicResource Str_TrayQuickScenarios}" FontSize="11" FontWeight="SemiBold"
                            Foreground="{DynamicResource TextSecondaryBrush}" Margin="6,0,6,6"/>
 
                 <ScrollViewer MaxHeight="210" VerticalScrollBarVisibility="Auto">
@@ -106,7 +106,7 @@
                 </ScrollViewer>
 
                 <TextBlock x:Name="NoPinnedHint" Visibility="Collapsed"
-                           Text="可在「编辑场景」中勾选「固定到托盘菜单」"
+                           Text="{DynamicResource Str_TrayNoPinned}"
                            FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}"
                            Margin="6,0,6,6" TextWrapping="Wrap"/>
 
@@ -114,13 +114,13 @@
             </StackPanel>
 
             <!-- Quick Actions -->
-            <Button Style="{StaticResource TrayActionBtn}" Content="打开主界面" Click="ShowMain_Click"/>
-            <Button x:Name="CoreToggleBtn" Style="{StaticResource TrayActionBtn}" Content="启动全部已启用场景" Click="ToggleCore_Click"/>
-            <Button x:Name="ThemeBtn" Style="{StaticResource TrayActionBtn}" Content="切换深色主题" Click="ToggleTheme_Click"/>
+            <Button Style="{StaticResource TrayActionBtn}" Content="{DynamicResource Str_TrayOpenMain}" Click="ShowMain_Click"/>
+            <Button x:Name="CoreToggleBtn" Style="{StaticResource TrayActionBtn}" Content="{DynamicResource Str_BtnStartAll}" Click="ToggleCore_Click"/>
+            <Button x:Name="ThemeBtn" Style="{StaticResource TrayActionBtn}" Content="Theme" Click="ToggleTheme_Click"/>
 
             <Border Height="1" Background="{DynamicResource BorderSubtleBrush}" Margin="2,6,2,6"/>
 
-            <Button Style="{StaticResource TrayDangerBtn}" Content="彻底退出 BeeX Flow" Click="ExitApp_Click"/>
+            <Button Style="{StaticResource TrayDangerBtn}" Content="{DynamicResource Str_TrayExit}" Click="ExitApp_Click"/>
         </StackPanel>
     </Border>
 </Window>

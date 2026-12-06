@@ -2,21 +2,72 @@ using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Media;
+using Microsoft.Win32;
 
 namespace BeeXFlow.Services;
 
 public static class ThemeManager
 {
+    public static string CurrentMode { get; private set; } = "System"; // "System", "Light", "Dark"
     public static bool IsDark { get; private set; }
+    public static event Action? ThemeChanged;
 
+    private static bool _listeningSystem;
     private const int DWMWA_USE_IMMERSIVE_DARK_MODE = 20;
 
     [DllImport("dwmapi.dll")]
     private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
 
-    public static void ApplyTheme(string? themeName)
+    public static bool IsWindowsSystemDark()
     {
-        bool dark = string.Equals(themeName, "Dark", StringComparison.OrdinalIgnoreCase);
+        try
+        {
+            using var key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
+            var val = key?.GetValue("AppsUseLightTheme");
+            if (val is int i) return i == 0;
+        }
+        catch { }
+        return false;
+    }
+
+    public static void EnsureSystemThemeListener()
+    {
+        if (_listeningSystem) return;
+        _listeningSystem = true;
+        SystemEvents.UserPreferenceChanged += (_, e) =>
+        {
+            if (e.Category == UserPreferenceCategory.General &&
+                string.Equals(CurrentMode, "System", StringComparison.OrdinalIgnoreCase))
+            {
+                System.Windows.Application.Current?.Dispatcher.BeginInvoke(() => ApplyTheme("System"));
+            }
+        };
+    }
+
+    public static string NormalizeMode(string? mode)
+    {
+        if (string.Equals(mode, "Light", StringComparison.OrdinalIgnoreCase)) return "Light";
+        if (string.Equals(mode, "Dark", StringComparison.OrdinalIgnoreCase)) return "Dark";
+        return "System";
+    }
+
+    public static string GetNextMode(string? currentMode) => NormalizeMode(currentMode) switch
+    {
+        "System" => "Light",
+        "Light" => "Dark",
+        _ => "System"
+    };
+
+    public static void ApplyTheme(string? themeMode)
+    {
+        EnsureSystemThemeListener();
+        CurrentMode = NormalizeMode(themeMode);
+        bool dark = CurrentMode switch
+        {
+            "Dark" => true,
+            "Light" => false,
+            _ => IsWindowsSystemDark()
+        };
         IsDark = dark;
 
         var res = System.Windows.Application.Current?.Resources;
@@ -32,7 +83,6 @@ public static class ThemeManager
 
         if (dark)
         {
-            // Refined soft charcoal eye-friendly Dark Mode (inspired by Win11 Mica Dark & Nord — zero harsh glare!)
             SetBrush("BgDeepBrush", "#181B22");
             SetBrush("BgSidebarBrush", "#14171D");
             SetBrush("BgCardBrush", "#1F242E");
@@ -76,7 +126,6 @@ public static class ThemeManager
         }
         else
         {
-            // Clean Windows 11 Fluent Light Mode
             SetBrush("BgDeepBrush", "#F3F5F9");
             SetBrush("BgSidebarBrush", "#EAEEF5");
             SetBrush("BgCardBrush", "#FFFFFF");
@@ -123,6 +172,8 @@ public static class ThemeManager
         {
             ApplyWindowTitleBar(win);
         }
+
+        ThemeChanged?.Invoke();
     }
 
     public static void ApplyWindowTitleBar(Window window)
