@@ -585,20 +585,29 @@ public partial class MainWindow : Window
         System.Windows.Application.Current.Shutdown();
     }
 
+    private int _shutdownOnce;
+
     public void ShutdownCleanly()
     {
+        if (Interlocked.Exchange(ref _shutdownOnce, 1) != 0)
+            return;
+
+        try { _core.Stop(); } catch { }
         try { _activeTrayMenu?.Close(); } catch { }
-        _uptimeTimer.Stop();
-        _logFlushTimer.Stop();
-        _dailySubTimer.Stop();
-        _searchDebounceTimer.Stop();
-        _core.Stop();
-        if (_trayIcon != null)
+        try { _uptimeTimer.Stop(); } catch { }
+        try { _logFlushTimer.Stop(); } catch { }
+        try { _dailySubTimer.Stop(); } catch { }
+        try { _searchDebounceTimer.Stop(); } catch { }
+        try
         {
-            _trayIcon.Visible = false;
-            _trayIcon.Dispose();
-            _trayIcon = null;
+            if (_trayIcon != null)
+            {
+                _trayIcon.Visible = false;
+                _trayIcon.Dispose();
+                _trayIcon = null;
+            }
         }
+        catch { }
     }
 
     #endregion

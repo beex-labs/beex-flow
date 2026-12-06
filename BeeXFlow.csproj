@@ -12,7 +12,7 @@
     <ApplicationIcon>Assets\app.ico</ApplicationIcon>
     <AssemblyName>BeeXFlow</AssemblyName>
     <RootNamespace>BeeXFlow</RootNamespace>
-    <Version>0.1.1</Version>
+    <Version>0.1.2</Version>
     <Product>BeeX Flow</Product>
     <Company>BeeX Labs</Company>
     <Authors>BeeX Labs (windzxy, anyiba)</Authors>

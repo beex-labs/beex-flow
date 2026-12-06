@@ -64,6 +64,11 @@ public partial class App : System.Windows.Application
             mainWindow.ShutdownCleanly();
         };
 
+        AppDomain.CurrentDomain.ProcessExit += (_, _) =>
+        {
+            mainWindow.ShutdownCleanly();
+        };
+
         if (isAutoStart && mainWindow.ShouldStartMinimized)
         {
             // Keep hidden in tray on boot autostart

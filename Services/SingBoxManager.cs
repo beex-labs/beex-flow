@@ -12,6 +12,7 @@ public class SingBoxManager : IDisposable
     private const string ClashApiBase = "http://127.0.0.1:19090";
 
     private Process? _process;
+    private ChildProcessJob? _processJob;
     private readonly object _lock = new();
     private readonly HttpClient _apiHttp = new() { Timeout = TimeSpan.FromSeconds(3) };
 
@@ -206,13 +207,16 @@ public class SingBoxManager : IDisposable
             StateChanged?.Invoke(false);
         };
 
+        var job = new ChildProcessJob();
         lock (_lock)
         {
             _process = proc;
+            _processJob = job;
             StartedAt = DateTime.Now;
         }
 
         proc.Start();
+        job.AssignProcess(proc);
         proc.BeginOutputReadLine();
         proc.BeginErrorReadLine();
 
@@ -231,10 +235,13 @@ public class SingBoxManager : IDisposable
     public void Stop()
     {
         Process? proc;
+        ChildProcessJob? job;
         lock (_lock)
         {
             proc = _process;
             _process = null;
+            job = _processJob;
+            _processJob = null;
             StartedAt = null;
             ActiveScenarioCount = 0;
             RegisteredScenarioIds.Clear();
@@ -259,6 +266,7 @@ public class SingBoxManager : IDisposable
             LogReceived?.Invoke("[INFO] 已停止 BeeX Flow 核心服务。");
         }
 
+        try { job?.Dispose(); } catch { }
         KillOrphanedSingBox();
         StateChanged?.Invoke(false);
     }
