@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" role="img" aria-label="BeeX Flow Brand Logo">
+  <title>BeeX Flow Logo (BeeX Edition)</title>
+  <defs>
+    <linearGradient id="bgTile" x1="120" y1="80" x2="900" y2="960" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#14213D"/>
+      <stop offset="55%" stop-color="#0F172A"/>
+      <stop offset="100%" stop-color="#090E1A"/>
+    </linearGradient>
+    <radialGradient id="ambientGlow" cx="44%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#FFB000" stop-opacity="0.22"/>
+      <stop offset="65%" stop-color="#38BDF8" stop-opacity="0.06"/>
+      <stop offset="100%" stop-color="#0F172A" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="beexGold" x1="180" y1="120" x2="720" y2="900" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFD447"/>
+      <stop offset="48%" stop-color="#FFB000"/>
+      <stop offset="100%" stop-color="#FF7A00"/>
+    </linearGradient>
+    <linearGradient id="streamCyan" x1="560" y1="260" x2="870" y2="260" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.2"/>
+      <stop offset="100%" stop-color="#38BDF8" stop-opacity="1"/>
+    </linearGradient>
+    <linearGradient id="streamGreen" x1="600" y1="512" x2="905" y2="512" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#34D399" stop-opacity="0.2"/>
+      <stop offset="100%" stop-color="#34D399" stop-opacity="1"/>
+    </linearGradient>
+    <linearGradient id="streamAmber" x1="560" y1="764" x2="870" y2="764" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FBBF24" stop-opacity="0.2"/>
+      <stop offset="100%" stop-color="#FBBF24" stop-opacity="1"/>
+    </linearGradient>
+    <linearGradient id="rimStroke" x1="0" y1="0" x2="1024" y2="1024" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.28"/>
+      <stop offset="50%" stop-color="#38BDF8" stop-opacity="0.16"/>
+      <stop offset="100%" stop-color="#FFB000" stop-opacity="0.30"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Squircle App Base -->
+  <rect x="36" y="36" width="952" height="952" rx="220" fill="url(#bgTile)" stroke="url(#rimStroke)" stroke-width="10"/>
+  <rect x="36" y="36" width="952" height="952" rx="220" fill="url(#ambientGlow)"/>
+
+  <!-- Subtle Multi-Scenario Concurrent Routing Streams (3 channels radiating from BeeX wing) -->
+  <g fill="none" stroke-linecap="round">
+    <path d="M 555 360 C 645 295 725 268 826 268" stroke="url(#streamCyan)" stroke-width="26"/>
+    <path d="M 640 512 L 860 512" stroke="url(#streamGreen)" stroke-width="28"/>
+    <path d="M 555 664 C 645 729 725 756 826 756" stroke="url(#streamAmber)" stroke-width="26"/>
+  </g>
+
+  <!-- Concurrent Target Nodes -->
+  <circle cx="842" cy="268" r="34" fill="#38BDF8"/>
+  <circle cx="842" cy="268" r="15" fill="#E0F2FE"/>
+
+  <circle cx="876" cy="512" r="38" fill="#34D399"/>
+  <circle cx="876" cy="512" r="16" fill="#DCFCE7"/>
+
+  <circle cx="842" cy="756" r="34" fill="#FBBF24"/>
+  <circle cx="842" cy="756" r="15" fill="#FEF3C7"/>
+
+  <!-- Authentic BeeX Brand Mark (exact trademark path, centered left-hero) -->
+  <g transform="translate(22, 128) scale(0.75)">
+    <path d="M 205.75 56 L 185.48 78.52 L 187.73 114.55 L 271.05 251.91 L 295.82 274.43 L 478.22 357.75 L 482.73 371.26 L 471.47 373.51 L 394.9 350.99 L 370.13 350.99 L 521.01 501.87 L 644.86 391.53 L 716.92 393.78 L 716.92 402.79 L 597.57 513.13 L 716.92 625.72 L 716.92 634.73 L 640.36 634.73 L 518.76 526.64 L 376.89 677.51 L 471.47 645.99 L 482.73 645.99 L 484.98 657.24 L 307.08 747.32 L 277.81 776.59 L 196.74 918.46 L 198.99 956.74 L 210.25 965.75 L 228.27 968 L 568.3 812.62 L 640.36 769.84 L 683.14 729.3 L 816 576.18 L 834.01 537.9 L 838.52 499.61 L 829.51 461.33 L 809.24 427.56 L 680.89 274.43 L 638.1 238.4 L 588.56 209.13 L 246.28 60.5 Z" fill="url(#beexGold)"/>
+  </g>
+</svg>

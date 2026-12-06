@@ -1,0 +1,89 @@
+<Window x:Class="BeeXFlow.Views.ScenarioEditorDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="编辑场景" Width="640" Height="640"
+        Icon="pack://application:,,,/Assets/app.ico"
+        Background="{DynamicResource BgDeepBrush}" Foreground="{DynamicResource TextPrimaryBrush}"
+        FontFamily="Microsoft YaHei UI, Segoe UI"
+        WindowStartupLocation="CenterOwner" ResizeMode="CanResizeWithGrip">
+    <Grid Margin="20">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <ScrollViewer Grid.Row="0" VerticalScrollBarVisibility="Auto">
+            <StackPanel>
+                <TextBlock Text="场景名称" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,5"/>
+                <TextBox x:Name="NameBox" Margin="0,0,0,12"/>
+
+                <TextBlock Text="绑定代理节点" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,5"/>
+                <ComboBox x:Name="NodeCombo" DisplayMemberPath="Label" SelectedValuePath="Id" Margin="0,0,0,12"/>
+
+                <CheckBox x:Name="RemoteDnsCheck" Style="{StaticResource ToggleSwitch}"
+                          Content="为该场景启用远程 DNS 防污染（海外节点推荐开启，国内中转建议关闭）"
+                          Margin="0,0,0,10"/>
+
+                <CheckBox x:Name="PinToTrayCheck" Style="{StaticResource ToggleSwitch}"
+                          Content="固定到右下角托盘右键菜单（可在托盘一键独立启停该场景）"
+                          Margin="0,0,0,16"/>
+
+                <!-- Process Names -->
+                <Grid Margin="0,0,0,6">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="匹配进程名（每行一个，例如 app.exe）" FontSize="12"
+                               Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center"/>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal">
+                        <Button Content="选择运行中进程" Padding="10,4" FontSize="12" Margin="0,0,6,0" Click="PickRunning_Click"/>
+                        <Button Content="选 .exe" Padding="10,4" FontSize="12" Margin="0,0,6,0" Click="BrowseExe_Click"/>
+                        <Button Content="扫文件夹 .exe" Padding="10,4" FontSize="12" Click="ScanFolderExe_Click"/>
+                    </StackPanel>
+                </Grid>
+                <TextBox x:Name="ProcessNamesBox" Height="110" AcceptsReturn="True" VerticalScrollBarVisibility="Auto"
+                         VerticalContentAlignment="Top" Margin="0,0,0,14"/>
+
+                <!-- Folder Paths -->
+                <Grid Margin="0,0,0,6">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="匹配整个目录（该目录下所有程序及子进程均自动走此节点）" FontSize="12"
+                               Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center"/>
+                    <Button Grid.Column="1" Content="+ 添加目录" Padding="10,4" FontSize="12" Click="AddFolder_Click"/>
+                </Grid>
+                <TextBox x:Name="FolderPathsBox" Height="70" AcceptsReturn="True" VerticalScrollBarVisibility="Auto"
+                         VerticalContentAlignment="Top" Margin="0,0,0,14"/>
+
+                <!-- Optional Domains & IPs -->
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="12"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Grid.Column="0">
+                        <TextBlock Text="附加域名后缀（可选，每行一个，如 google.com）" FontSize="12"
+                                   Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,5"/>
+                        <TextBox x:Name="DomainsBox" Height="85" AcceptsReturn="True" VerticalScrollBarVisibility="Auto"
+                                 VerticalContentAlignment="Top"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="2">
+                        <TextBlock Text="附加目标 IP / CIDR（可选，每行一个）" FontSize="12"
+                                   Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,5"/>
+                        <TextBox x:Name="IpsBox" Height="85" AcceptsReturn="True" VerticalScrollBarVisibility="Auto"
+                                 VerticalContentAlignment="Top"/>
+                    </StackPanel>
+                </Grid>
+            </StackPanel>
+        </ScrollViewer>
+
+        <StackPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
+            <Button Content="取消" Width="88" Margin="0,0,10,0" Click="Cancel_Click"/>
+            <Button Content="保存场景" Style="{StaticResource PrimaryBtn}" Width="110" Click="Save_Click"/>
+        </StackPanel>
+    </Grid>
+</Window>

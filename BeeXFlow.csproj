@@ -1,0 +1,45 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\app.ico</ApplicationIcon>
+    <AssemblyName>BeeXFlow</AssemblyName>
+    <RootNamespace>BeeXFlow</RootNamespace>
+    <Version>0.1.0</Version>
+    <Product>BeeX Flow</Product>
+    <Company>BeeX Labs</Company>
+    <Authors>BeeX Labs (windzxy, anyiba)</Authors>
+    <Copyright>Copyright (c) 2026 BeeX Labs. Licensed under GPL-3.0.</Copyright>
+    <Description>BeeX Flow - Multi-Scenario Process Routing Client powered by sing-box</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Resource Include="Assets\app.ico" />
+    <Resource Include="Assets\beexflow_logo.png" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="LICENSE">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+    <None Include="THIRD_PARTY_NOTICES.md">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+    <None Include="CoreBin\sing-box.exe">
+      <Link>bin\sing-box.exe</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+    <None Include="CoreBin\wintun.dll">
+      <Link>bin\wintun.dll</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+  </ItemGroup>
+
+</Project>

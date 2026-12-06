@@ -1,0 +1,33 @@
+# Build outputs
+bin/
+obj/
+publish/
+out/
+Release/
+Debug/
+
+# User runtime data & secrets (NEVER commit personal configs/nodes/keys!)
+data/
+**/data/
+config.json
+sing-box-runtime.json
+
+# Large bundled core binaries & release archives (distributed via GitHub Releases)
+CoreBin/
+*.zip
+*.7z
+*.rar
+
+# IDE / Editor files
+.vs/
+.vscode/
+.idea/
+*.user
+*.suo
+*.sln.docstates
+*.cache
+*.tmp
+*.bak
+*.log
+Thumbs.db
+.DS_Store
