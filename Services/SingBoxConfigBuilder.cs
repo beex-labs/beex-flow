@@ -46,18 +46,18 @@ public static class SingBoxConfigBuilder
         var registeredNodeTags = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "direct" };
         var registeredScenarioIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-        // Pre-create outbounds for ALL nodes referenced by ANY scenario (enabled or disabled)
-        // so toggling scenarios ON/OFF or switching nodes among them works live without restarting sing-box!
+        // Pre-create outbounds for ALL valid nodes in config.Nodes (not only currently bound ones)
+        // so one-click node switching in Scenarios page and Tray hover submenu works live via Clash API
+        // with ZERO sing-box reload and ZERO interruption to other scenarios!
         var scenarioNodeTagsOrdered = new List<string>();
-        foreach (var sc in config.Scenarios)
+        foreach (var node in config.Nodes)
         {
-            if (sc.NodeId is ScenarioItem.DirectNodeId or ScenarioItem.BlockNodeId) continue;
-            if (!nodeMap.TryGetValue(sc.NodeId, out var node)) continue;
+            if (!IsValidNodeForOutbound(node)) continue;
 
             var tag = GetNodeOutboundTag(node.Id);
             if (registeredNodeTags.Add(tag))
             {
-                outbounds.Add(BuildOutbound(node, tag));
+                outbounds.Add(BuildOutbound(node, tag, settings.AllowInsecureTls));
                 scenarioNodeTagsOrdered.Add(tag);
             }
         }
@@ -140,10 +140,10 @@ public static class SingBoxConfigBuilder
             string targetOutboundTag = "direct";
             if (!isDirect)
             {
-                if (!nodeMap.TryGetValue(sc.NodeId, out var node))
+                if (!nodeMap.TryGetValue(sc.NodeId, out var node) || !registeredNodeTags.Contains(GetNodeOutboundTag(node.Id)))
                 {
                     if (sc.Enabled)
-                        warnings.Add($"场景「{sc.Name}」绑定的节点不存在（可能已被删除），已跳过。");
+                        warnings.Add($"场景「{sc.Name}」绑定的节点不存在或配置无效，已跳过。");
                     continue;
                 }
                 targetOutboundTag = GetNodeOutboundTag(node.Id);
@@ -261,13 +261,22 @@ public static class SingBoxConfigBuilder
         return new SingBoxBuildResult(json, activeCount, warnings, registeredScenarioIds, registeredNodeTags);
     }
 
+    private static bool IsValidNodeForOutbound(ProxyNode node)
+    {
+        if (string.IsNullOrWhiteSpace(node.Server) || node.Port is <= 0 or > 65535)
+            return false;
+        if (node.Protocol is ProxyProtocol.Vless or ProxyProtocol.Vmess && string.IsNullOrWhiteSpace(node.Uuid))
+            return false;
+        return true;
+    }
+
     private static string FolderToRegex(string folderPath)
     {
         var escaped = Regex.Escape(folderPath.TrimEnd('\\') + "\\");
         return $"(?i)^{escaped}";
     }
 
-    private static Dictionary<string, object> BuildOutbound(ProxyNode node, string tag)
+    private static Dictionary<string, object> BuildOutbound(ProxyNode node, string tag, bool globalAllowInsecure)
     {
         var ob = new Dictionary<string, object>
         {
@@ -289,7 +298,7 @@ public static class SingBoxConfigBuilder
                 ob["uuid"] = node.Uuid.Trim();
                 if (!string.IsNullOrWhiteSpace(node.Flow))
                     ob["flow"] = node.Flow.Trim();
-                AttachTls(ob, node, forceTls: false);
+                AttachTls(ob, node, forceTls: false, globalAllowInsecure: globalAllowInsecure);
                 AttachTransport(ob, node);
                 break;
 
@@ -298,14 +307,14 @@ public static class SingBoxConfigBuilder
                 ob["uuid"] = node.Uuid.Trim();
                 ob["security"] = string.IsNullOrWhiteSpace(node.Method) ? "auto" : node.Method.Trim();
                 ob["alter_id"] = node.AlterId;
-                AttachTls(ob, node, forceTls: false);
+                AttachTls(ob, node, forceTls: false, globalAllowInsecure: globalAllowInsecure);
                 AttachTransport(ob, node);
                 break;
 
             case ProxyProtocol.Trojan:
                 ob["type"] = "trojan";
                 ob["password"] = node.Password ?? "";
-                AttachTls(ob, node, forceTls: true);
+                AttachTls(ob, node, forceTls: true, globalAllowInsecure: globalAllowInsecure);
                 AttachTransport(ob, node);
                 break;
 
@@ -321,7 +330,7 @@ public static class SingBoxConfigBuilder
             case ProxyProtocol.Hysteria2:
                 ob["type"] = "hysteria2";
                 ob["password"] = node.Password ?? "";
-                AttachTls(ob, node, forceTls: true);
+                AttachTls(ob, node, forceTls: true, globalAllowInsecure: globalAllowInsecure);
                 if (!string.IsNullOrWhiteSpace(node.Obfs))
                 {
                     ob["obfs"] = new Dictionary<string, object>
@@ -336,11 +345,11 @@ public static class SingBoxConfigBuilder
         return ob;
     }
 
-    private static void AttachTls(Dictionary<string, object> ob, ProxyNode node, bool forceTls)
+    private static void AttachTls(Dictionary<string, object> ob, ProxyNode node, bool forceTls, bool globalAllowInsecure)
     {
         var sec = (node.Security ?? "none").Trim().ToLowerInvariant();
-        bool isReality = sec == "reality" || !string.IsNullOrWhiteSpace(node.RealityPublicKey);
-        bool isTls = forceTls || sec == "tls" || isReality;
+        bool isReality = !string.IsNullOrWhiteSpace(node.RealityPublicKey);
+        bool isTls = forceTls || sec == "tls" || sec == "reality" || isReality;
         if (!isTls) return;
 
         var tls = new Dictionary<string, object>
@@ -348,11 +357,13 @@ public static class SingBoxConfigBuilder
             ["enabled"] = true
         };
 
-        var sni = !string.IsNullOrWhiteSpace(node.Sni) ? node.Sni.Trim() : node.Server.Trim();
+        var sni = !string.IsNullOrWhiteSpace(node.Sni) ? node.Sni.Trim()
+                : !string.IsNullOrWhiteSpace(node.Host) ? node.Host.Trim()
+                : node.Server.Trim();
         if (!string.IsNullOrWhiteSpace(sni))
             tls["server_name"] = sni;
 
-        if (node.Insecure && !isReality)
+        if ((node.Insecure || globalAllowInsecure) && !isReality)
             tls["insecure"] = true;
 
         if (!string.IsNullOrWhiteSpace(node.Alpn) && !isReality)

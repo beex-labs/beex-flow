@@ -18,7 +18,30 @@
                 <TextBox x:Name="NameBox" Margin="0,0,0,12"/>
 
                 <TextBlock Text="{DynamicResource Str_DlgScenarioNode}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,5"/>
-                <ComboBox x:Name="NodeCombo" DisplayMemberPath="Label" SelectedValuePath="Id" Margin="0,0,0,12"/>
+                <ComboBox x:Name="NodeCombo" SelectedValuePath="Id" Margin="0,0,0,12"
+                          HorizontalContentAlignment="Stretch"
+                          DropDownOpened="NodeCombo_DropDownOpened"
+                          SelectionChanged="NodeCombo_SelectionChanged">
+                    <ComboBox.ItemTemplate>
+                        <DataTemplate>
+                            <Grid MinWidth="460">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Text="{Binding Name}" TextTrimming="CharacterEllipsis"
+                                           VerticalAlignment="Center" Margin="0,0,10,0"/>
+                                <TextBlock Grid.Column="1" Text="{Binding LatencyText}" MinWidth="62" TextAlignment="Right"
+                                           FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}"
+                                           VerticalAlignment="Center" Margin="0,0,10,0"/>
+                                <TextBlock Grid.Column="2" Text="{Binding CertStatusText}" MinWidth="74" TextAlignment="Right"
+                                           FontSize="12" FontWeight="SemiBold" Foreground="{Binding CertStatusColor}"
+                                           ToolTip="{Binding CertErrorDetail}" VerticalAlignment="Center"/>
+                            </Grid>
+                        </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                </ComboBox>
 
                 <CheckBox x:Name="RemoteDnsCheck" Style="{StaticResource ToggleSwitch}"
                           Content="{DynamicResource Str_DlgScenarioRemoteDns}"
@@ -26,7 +49,21 @@
 
                 <CheckBox x:Name="PinToTrayCheck" Style="{StaticResource ToggleSwitch}"
                           Content="{DynamicResource Str_DlgScenarioPinTray}"
-                          Margin="0,0,0,16"/>
+                          Margin="0,0,0,10"/>
+
+                <CheckBox x:Name="AutoFailoverCheck" Style="{StaticResource ToggleSwitch}"
+                          Content="{DynamicResource Str_DlgScenarioAutoFailover}"
+                          Checked="AutoFailoverCheck_Changed" Unchecked="AutoFailoverCheck_Changed"
+                          Margin="0,0,0,6"/>
+                <CheckBox x:Name="AutoSelectFastestCheck"
+                          Content="{DynamicResource Str_DlgScenarioAutoFastest}"
+                          FontSize="12" Foreground="{DynamicResource TextPrimaryBrush}"
+                          VerticalContentAlignment="Center"
+                          Visibility="Collapsed"
+                          Margin="42,0,0,6"/>
+                <TextBlock x:Name="DetectedRegionHint" FontSize="11.5"
+                           Foreground="{DynamicResource AccentLinkBrush}"
+                           Margin="42,0,0,14" TextWrapping="Wrap"/>
 
                 <!-- Process Names -->
                 <Grid Margin="0,0,0,6">

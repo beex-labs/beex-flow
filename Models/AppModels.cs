@@ -14,6 +14,19 @@ public enum ProxyProtocol
     Hysteria2
 }
 
+public enum NodeCertStatus
+{
+    Unknown,
+    Testing,
+    NotApplicable,
+    Valid,
+    X509Error,
+    NameMismatch,
+    NoCert,
+    QuicUdp,
+    Failed
+}
+
 public class ProxyNode : INotifyPropertyChanged
 {
     private string _id = Guid.NewGuid().ToString("N")[..12];
@@ -53,7 +66,10 @@ public class ProxyNode : INotifyPropertyChanged
 
     // Runtime only (not saved)
     private int? _latencyMs;
+    private bool _isTestingLatency;
     private bool _isSelected;
+    private NodeCertStatus _certStatus = NodeCertStatus.Unknown;
+    private string _certErrorDetail = "";
 
     public string Id { get => _id; set => SetField(ref _id, value); }
     public string Name { get => _name; set => SetField(ref _name, value); }
@@ -105,6 +121,38 @@ public class ProxyNode : INotifyPropertyChanged
     }
 
     [JsonIgnore]
+    public bool IsTestingLatency
+    {
+        get => _isTestingLatency;
+        set
+        {
+            if (SetField(ref _isTestingLatency, value))
+                OnPropertyChanged(nameof(LatencyText));
+        }
+    }
+
+    [JsonIgnore]
+    public NodeCertStatus CertStatus
+    {
+        get => _certStatus;
+        set
+        {
+            if (SetField(ref _certStatus, value))
+            {
+                OnPropertyChanged(nameof(CertStatusText));
+                OnPropertyChanged(nameof(CertStatusColor));
+            }
+        }
+    }
+
+    [JsonIgnore]
+    public string CertErrorDetail
+    {
+        get => _certErrorDetail;
+        set => SetField(ref _certErrorDetail, value);
+    }
+
+    [JsonIgnore]
     public string ProtocolLabel => Protocol switch
     {
         ProxyProtocol.Shadowsocks => Method.StartsWith("2022-", StringComparison.OrdinalIgnoreCase) ? "SS-2022" : "SS",
@@ -120,11 +168,37 @@ public class ProxyNode : INotifyPropertyChanged
     public string EndpointSummary => $"{Server}:{Port}";
 
     [JsonIgnore]
-    public string LatencyText => LatencyMs switch
+    public string LatencyText => IsTestingLatency
+        ? "测速中..."
+        : LatencyMs switch
+        {
+            null => "--",
+            < 0 => "超时",
+            _ => $"{LatencyMs} ms"
+        };
+
+    [JsonIgnore]
+    public string CertStatusText => CertStatus switch
     {
-        null => "--",
-        < 0 => "超时",
-        _ => $"{LatencyMs} ms"
+        NodeCertStatus.Testing => "检测中...",
+        NodeCertStatus.NotApplicable => "无需证书",
+        NodeCertStatus.Valid => "证书正常",
+        NodeCertStatus.X509Error => "509异常",
+        NodeCertStatus.NameMismatch => "509域名不符",
+        NodeCertStatus.NoCert => "509无证书",
+        NodeCertStatus.QuicUdp => "QUIC/UDP",
+        NodeCertStatus.Failed => "检测失败",
+        _ => "--"
+    };
+
+    [JsonIgnore]
+    public string CertStatusColor => CertStatus switch
+    {
+        NodeCertStatus.Valid => "#16A34A",
+        NodeCertStatus.X509Error or NodeCertStatus.NameMismatch or NodeCertStatus.NoCert => "#DC2626",
+        NodeCertStatus.Failed => "#D97706",
+        NodeCertStatus.Testing => "#2563EB",
+        _ => "#64748B"
     };
 
     [JsonIgnore]
@@ -181,6 +255,8 @@ public class ScenarioItem : INotifyPropertyChanged
     private string _name = "新场景";
     private bool _enabled = true;
     private bool _pinToTray = false;
+    private bool _autoFailoverSameRegion = false;
+    private bool _autoSelectFastestInRegion = false;
     private string _nodeId = DirectNodeId;
     private bool _useRemoteDns = false;
     private List<string> _processNames = new();
@@ -195,6 +271,32 @@ public class ScenarioItem : INotifyPropertyChanged
     public string Name { get => _name; set => SetField(ref _name, value); }
     public bool Enabled { get => _enabled; set => SetField(ref _enabled, value); }
     public bool PinToTray { get => _pinToTray; set { if (SetField(ref _pinToTray, value)) OnPropertyChanged(nameof(PinToTrayVisibility)); } }
+    public bool AutoFailoverSameRegion
+    {
+        get => _autoFailoverSameRegion;
+        set
+        {
+            if (SetField(ref _autoFailoverSameRegion, value))
+            {
+                if (!value && _autoSelectFastestInRegion)
+                {
+                    _autoSelectFastestInRegion = false;
+                    OnPropertyChanged(nameof(AutoSelectFastestInRegion));
+                }
+                OnPropertyChanged(nameof(AutoFailoverBadgeVisibility));
+                OnPropertyChanged(nameof(AutoFailoverBadgeText));
+            }
+        }
+    }
+    public bool AutoSelectFastestInRegion
+    {
+        get => _autoSelectFastestInRegion;
+        set
+        {
+            if (SetField(ref _autoSelectFastestInRegion, value))
+                OnPropertyChanged(nameof(AutoFailoverBadgeText));
+        }
+    }
     public string NodeId { get => _nodeId; set => SetField(ref _nodeId, value); }
     public bool UseRemoteDns { get => _useRemoteDns; set { if (SetField(ref _useRemoteDns, value)) OnPropertyChanged(nameof(DnsBadgeText)); } }
 
@@ -213,6 +315,16 @@ public class ScenarioItem : INotifyPropertyChanged
     public System.Windows.Visibility PinToTrayVisibility => PinToTray
         ? System.Windows.Visibility.Visible
         : System.Windows.Visibility.Collapsed;
+
+    [JsonIgnore]
+    public System.Windows.Visibility AutoFailoverBadgeVisibility => AutoFailoverSameRegion
+        ? System.Windows.Visibility.Visible
+        : System.Windows.Visibility.Collapsed;
+
+    [JsonIgnore]
+    public string AutoFailoverBadgeText => AutoFailoverSameRegion && AutoSelectFastestInRegion
+        ? Services.LocalizationManager.L("BadgeAutoFastest")
+        : Services.LocalizationManager.L("BadgeAutoFailover");
 
     [JsonIgnore]
     public string RulesSummary
@@ -248,6 +360,8 @@ public class ScenarioItem : INotifyPropertyChanged
         Name = Name,
         Enabled = Enabled,
         PinToTray = PinToTray,
+        AutoFailoverSameRegion = AutoFailoverSameRegion,
+        AutoSelectFastestInRegion = AutoSelectFastestInRegion,
         NodeId = NodeId,
         UseRemoteDns = UseRemoteDns,
         ProcessNames = new List<string>(ProcessNames),
@@ -281,6 +395,8 @@ public class AppSettings
     public bool StartMinimizedToTray { get; set; } = true;
     public bool MinimizeToTrayOnClose { get; set; } = true;
     public bool BypassPrivateIp { get; set; } = true;
+    public bool AllowInsecureTls { get; set; } = true;
+    public bool ClearLogsOnExit { get; set; } = true;
     public string DirectDns { get; set; } = "223.5.5.5";
     public string RemoteDns { get; set; } = "1.1.1.1";
     public string TunStack { get; set; } = "system";
@@ -295,4 +411,67 @@ public class AppConfigData
     public List<SubscriptionItem> Subscriptions { get; set; } = new();
     public List<ScenarioItem> Scenarios { get; set; } = new();
     public AppSettings Settings { get; set; } = new();
+}
+
+public class ScenarioNodeOption : INotifyPropertyChanged, IDisposable
+{
+    private bool _isCurrent;
+
+    public string Id { get; }
+    public string Name { get; }
+    public ProxyNode? Node { get; }
+
+    public bool IsCurrent
+    {
+        get => _isCurrent;
+        set
+        {
+            if (_isCurrent == value) return;
+            _isCurrent = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(CurrentIndicatorVisibility));
+        }
+    }
+
+    public System.Windows.Visibility CurrentIndicatorVisibility =>
+        IsCurrent ? System.Windows.Visibility.Visible : System.Windows.Visibility.Collapsed;
+
+    public string LatencyText => Node?.LatencyText ?? "";
+    public string CertStatusText => Node?.CertStatusText ?? "";
+    public string CertStatusColor => Node?.CertStatusColor ?? "#64748B";
+    public string CertErrorDetail => Node?.CertErrorDetail ?? "";
+
+    public ScenarioNodeOption(string id, string name, ProxyNode? node = null)
+    {
+        Id = id;
+        Name = name;
+        Node = node;
+        if (Node != null)
+            Node.PropertyChanged += OnNodePropertyChanged;
+    }
+
+    private void OnNodePropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(ProxyNode.LatencyText) or nameof(ProxyNode.LatencyMs) or nameof(ProxyNode.IsTestingLatency))
+            OnPropertyChanged(nameof(LatencyText));
+        else if (e.PropertyName is nameof(ProxyNode.CertStatusText) or nameof(ProxyNode.CertStatus))
+        {
+            OnPropertyChanged(nameof(CertStatusText));
+            OnPropertyChanged(nameof(CertStatusColor));
+        }
+        else if (e.PropertyName == nameof(ProxyNode.CertErrorDetail))
+            OnPropertyChanged(nameof(CertErrorDetail));
+    }
+
+    public override string ToString() => Name;
+
+    public void Dispose()
+    {
+        if (Node != null)
+            Node.PropertyChanged -= OnNodePropertyChanged;
+    }
+
+    public event PropertyChangedEventHandler? PropertyChanged;
+    private void OnPropertyChanged([CallerMemberName] string? name = null)
+        => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
 }

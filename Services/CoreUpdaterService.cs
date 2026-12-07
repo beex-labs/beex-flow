@@ -10,12 +10,92 @@ namespace BeeXFlow.Services;
 
 public record CoreStatusInfo(bool HasSingBox, string SingBoxVersion, bool HasWintun);
 
+public record CoreUpdateCheckResult(
+    bool HasSingBox,
+    string InstalledVersion,
+    string LatestVersion,
+    bool HasUpdate,
+    bool HasWintun,
+    bool CheckSucceeded,
+    string ErrorMessage = "");
+
 public static class CoreUpdaterService
 {
     private const string SingBoxLatestApi = "https://api.github.com/repos/SagerNet/sing-box/releases/latest";
     private const string WintunDownloadUrl = "https://www.wintun.net/builds/wintun-0.14.1.zip";
     private const string FallbackHttpProxy = "http://127.0.0.1:10808";
     private const string FallbackSocksProxy = "socks5://127.0.0.1:10808";
+
+    public static async Task<CoreUpdateCheckResult> CheckOfficialCoreUpdateAsync(
+        string? customProxy = null,
+        CancellationToken ct = default)
+    {
+        var installed = GetInstalledCoreInfo();
+        try
+        {
+            var (releaseJson, _) = await FetchStringWithFallbackAsync(SingBoxLatestApi, customProxy, null, ct);
+            using var doc = JsonDocument.Parse(releaseJson);
+            var root = doc.RootElement;
+            var rawTag = root.TryGetProperty("tag_name", out var tagEl) ? (tagEl.GetString() ?? "") : "";
+            var latestVer = string.IsNullOrWhiteSpace(rawTag) ? "" : $"v{rawTag.Trim().TrimStart('v', 'V')}";
+
+            bool hasUpdate = installed.HasSingBox && !string.IsNullOrEmpty(latestVer) &&
+                             IsNewerVersion(installed.SingBoxVersion, latestVer);
+
+            return new CoreUpdateCheckResult(
+                installed.HasSingBox,
+                installed.SingBoxVersion,
+                latestVer,
+                hasUpdate,
+                installed.HasWintun,
+                CheckSucceeded: !string.IsNullOrEmpty(latestVer));
+        }
+        catch (Exception ex)
+        {
+            return new CoreUpdateCheckResult(
+                installed.HasSingBox,
+                installed.SingBoxVersion,
+                "",
+                HasUpdate: false,
+                installed.HasWintun,
+                CheckSucceeded: false,
+                ErrorMessage: ex.Message);
+        }
+    }
+
+    public static bool IsNewerVersion(string installedVersion, string latestVersion)
+    {
+        if (string.IsNullOrWhiteSpace(latestVersion)) return false;
+        if (string.IsNullOrWhiteSpace(installedVersion)) return true;
+
+        var inst = ParseSemVer(installedVersion);
+        var lat = ParseSemVer(latestVersion);
+        if (inst == null || lat == null)
+            return !string.Equals(installedVersion.Trim(), latestVersion.Trim(), StringComparison.OrdinalIgnoreCase);
+
+        int cmp = lat.Value.Core.CompareTo(inst.Value.Core);
+        if (cmp != 0) return cmp > 0;
+
+        // Same numeric version: stable (no prerelease) is newer than prerelease
+        if (!string.IsNullOrEmpty(inst.Value.Pre) && string.IsNullOrEmpty(lat.Value.Pre))
+            return true;
+        if (string.IsNullOrEmpty(inst.Value.Pre) && !string.IsNullOrEmpty(lat.Value.Pre))
+            return false;
+
+        return string.Compare(lat.Value.Pre, inst.Value.Pre, StringComparison.OrdinalIgnoreCase) > 0;
+    }
+
+    private static (Version Core, string Pre)? ParseSemVer(string raw)
+    {
+        var s = raw.Trim().TrimStart('v', 'V');
+        var m = Regex.Match(s, @"^(\d+)\.(\d+)(?:\.(\d+))?(?:-([0-9A-Za-z\.\-]+))?");
+        if (!m.Success) return null;
+        int major = int.Parse(m.Groups[1].Value);
+        int minor = int.Parse(m.Groups[2].Value);
+        int patch = m.Groups[3].Success ? int.Parse(m.Groups[3].Value) : 0;
+        var pre = m.Groups[4].Success ? m.Groups[4].Value : "";
+        return (new Version(major, minor, patch), pre);
+    }
 
     public static CoreStatusInfo GetInstalledCoreInfo()
     {

@@ -23,11 +23,22 @@ public partial class MainWindow : Window
 {
     private readonly AppConfigData _config;
     private readonly SingBoxManager _core = new();
+    private readonly LogPersistenceService _logPersistence = new();
+    private readonly ScenarioFailoverService _failoverService;
     private readonly ObservableCollection<ScenarioItem> _scenarios = new();
     private readonly ObservableCollection<ProxyNode> _filteredNodes = new();
+    public ObservableCollection<ScenarioNodeOption> ScenarioNodeOptions { get; } = new();
     private readonly ConcurrentQueue<string> _pendingLogs = new();
     private readonly List<FormattedLogEntry> _allLogEntries = new();
     private readonly ObservableCollection<FormattedLogEntry> _visibleLogEntries = new();
+    private readonly List<string> _seenLogProcesses = new();
+    private readonly HashSet<string> _seenLogProcessSet = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> _logFilterProcessNames = new(StringComparer.OrdinalIgnoreCase);
+    private readonly List<string> _logFilterFolderPaths = new();
+    private string _logFilterSummary = "";
+    private bool _syncingLogProcessUi;
+    private bool _syncingScenarioCombos;
+    private CancellationTokenSource? _scenarioProbeCts;
     private Dictionary<string, string> _nodeNameLookup = new(StringComparer.OrdinalIgnoreCase);
     private bool _logsDirty;
     private readonly DispatcherTimer _logFlushTimer = new() { Interval = TimeSpan.FromMilliseconds(300) };
@@ -54,6 +65,11 @@ public partial class MainWindow : Window
         _isAutoStart = isAutoStart;
         _config = ConfigStore.Load();
         _config.Settings ??= new AppSettings();
+        _failoverService = new ScenarioFailoverService(
+            isCoreRunning: () => _core.IsRunning,
+            snapshotProvider: () => (_config.Scenarios.ToList(), _config.Nodes.ToList()),
+            onSwitchNode: (sc, nodeId) => Dispatcher.InvokeAsync(() => SwitchScenarioNodeLiveAsync(sc, nodeId)).Task.Unwrap(),
+            log: AppendLog);
 
         LocalizationManager.ApplyLanguage(_config.Settings.Language);
         ThemeManager.ApplyTheme(_config.Settings.Theme);
@@ -311,6 +327,9 @@ public partial class MainWindow : Window
         {
             _ = RunBackgroundSubscriptionUpdateAsync("启动自动更新");
         }
+
+        // Auto-check official sing-box core version in background; prompt user only when a newer version is available
+        _ = CheckCoreUpdateInBackgroundAsync(promptIfUpdateAvailable: !_isAutoStart);
     }
 
     private async Task RunBackgroundSubscriptionUpdateAsync(string reason)
@@ -353,8 +372,26 @@ public partial class MainWindow : Window
     private void WireEvents()
     {
         // Enqueue logs off-UI thread — flushed in batches every 300ms to keep UI silky smooth!
-        _core.LogReceived += AppendLog;
-        _core.StateChanged += running => Dispatcher.BeginInvoke(() => UpdateRunningUi(running));
+        _core.LogReceived += line =>
+        {
+            AppendLog(line);
+            if (!string.IsNullOrEmpty(line) &&
+                (line.Contains("x509:", StringComparison.OrdinalIgnoreCase) ||
+                 (line.Contains("open connection", StringComparison.OrdinalIgnoreCase) &&
+                  (line.Contains("timeout", StringComparison.OrdinalIgnoreCase) ||
+                   line.Contains("refused", StringComparison.OrdinalIgnoreCase) ||
+                   line.Contains("forcibly closed", StringComparison.OrdinalIgnoreCase) ||
+                   line.Contains("unreachable", StringComparison.OrdinalIgnoreCase)))))
+            {
+                _failoverService.NotifyOutboundErrorHint();
+            }
+        };
+        _core.StateChanged += running =>
+        {
+            if (running) _failoverService.Start();
+            else _failoverService.Stop();
+            Dispatcher.BeginInvoke(() => UpdateRunningUi(running));
+        };
 
         _logFlushTimer.Tick += (_, _) => FlushPendingLogs(forceRender: false);
 
@@ -400,8 +437,10 @@ public partial class MainWindow : Window
         UpdateThemeOrbUi(animate: false);
 
         RefreshNodeNameLookup();
+        RebuildScenarioNodeOptions();
         RefreshScenariosList();
         RefreshNodesList();
+        RefreshLogProcessFilterCombo();
         LoadSettingsPage();
         UpdateRunningUi(false);
     }
@@ -414,8 +453,10 @@ public partial class MainWindow : Window
         if (ColNodeEndpoint != null) ColNodeEndpoint.Header = LocalizationManager.L("ColEndpoint");
         if (ColNodeGroup != null) ColNodeGroup.Header = LocalizationManager.L("ColGroup");
         if (ColNodeLatency != null) ColNodeLatency.Header = LocalizationManager.L("ColLatency");
+        if (ColNodeCert != null) ColNodeCert.Header = LocalizationManager.L("ColCert");
         if (ColLogTime != null) ColLogTime.Header = LocalizationManager.L("ColTime");
         if (ColLogCategory != null) ColLogCategory.Header = LocalizationManager.L("ColCategory");
+        if (ColLogProcess != null) ColLogProcess.Header = LocalizationManager.L("ColLogProcess");
         if (ColLogDetail != null) ColLogDetail.Header = LocalizationManager.L("ColDetail");
 
         _syncingThemeUi = true;
@@ -460,6 +501,8 @@ public partial class MainWindow : Window
         UpdateThemeOrbTooltip();
         UpdateRunningUi(_core.IsRunning);
         UpdateNodeCountLabel();
+        if (_lastCoreCheck != null && !_isCoreUpdating)
+            ApplyCoreStatusUi(_lastCoreCheck);
     }
 
     private void RefreshNodeNameLookup()
@@ -502,7 +545,9 @@ public partial class MainWindow : Window
                 _core.ActiveScenarioCount,
                 _config.Scenarios.Where(s => s.PinToTray).ToList()
             ),
+            nodesProvider: () => _config.Nodes.ToList(),
             onToggleScenario: async sc => await ToggleScenarioLiveAsync(sc, startCoreIfStopped: true),
+            onSwitchScenarioNode: SwitchScenarioNodeLiveAsync,
             onShowMain: ShowAndActivate,
             onToggleCore: async () =>
             {
@@ -592,12 +637,21 @@ public partial class MainWindow : Window
         if (Interlocked.Exchange(ref _shutdownOnce, 1) != 0)
             return;
 
+        try { _scenarioProbeCts?.Cancel(); _scenarioProbeCts?.Dispose(); } catch { }
+        try { _failoverService.Dispose(); } catch { }
         try { _core.Stop(); } catch { }
         try { _activeTrayMenu?.Close(); } catch { }
         try { _uptimeTimer.Stop(); } catch { }
         try { _logFlushTimer.Stop(); } catch { }
         try { _dailySubTimer.Stop(); } catch { }
         try { _searchDebounceTimer.Stop(); } catch { }
+        try { _logPersistence.Shutdown(_config.Settings.ClearLogsOnExit); } catch { }
+        try
+        {
+            foreach (var opt in ScenarioNodeOptions) opt.Dispose();
+            ScenarioNodeOptions.Clear();
+        }
+        catch { }
         try
         {
             if (_trayIcon != null)
@@ -759,22 +813,105 @@ public partial class MainWindow : Window
 
     #region Scenarios Page
 
+    private void RebuildScenarioNodeOptions()
+    {
+        _syncingScenarioCombos = true;
+        try
+        {
+            foreach (var old in ScenarioNodeOptions) old.Dispose();
+            ScenarioNodeOptions.Clear();
+            ScenarioNodeOptions.Add(new ScenarioNodeOption(ScenarioItem.DirectNodeId, "直连 (DIRECT)"));
+            ScenarioNodeOptions.Add(new ScenarioNodeOption(ScenarioItem.BlockNodeId, "拦截 (BLOCK)"));
+            foreach (var node in _config.Nodes)
+                ScenarioNodeOptions.Add(new ScenarioNodeOption(node.Id, node.Name, node));
+        }
+        finally
+        {
+            _syncingScenarioCombos = false;
+        }
+    }
+
     private void RefreshScenariosList()
     {
-        var nodeMap = _config.Nodes.ToDictionary(n => n.Id, n => n);
-        _scenarios.Clear();
-        foreach (var sc in _config.Scenarios)
+        _syncingScenarioCombos = true;
+        try
         {
-            sc.NodeDisplayName = sc.NodeId switch
+            var nodeMap = _config.Nodes.ToDictionary(n => n.Id, n => n);
+            _scenarios.Clear();
+            foreach (var sc in _config.Scenarios)
             {
-                ScenarioItem.DirectNodeId => "直连 (DIRECT)",
-                ScenarioItem.BlockNodeId => "拦截 (BLOCK)",
-                _ => nodeMap.TryGetValue(sc.NodeId, out var node) ? node.DisplayTitle : "⚠ 节点已失效"
-            };
-            sc.NotifyRuleSummaries();
-            _scenarios.Add(sc);
+                sc.NodeDisplayName = sc.NodeId switch
+                {
+                    ScenarioItem.DirectNodeId => "直连 (DIRECT)",
+                    ScenarioItem.BlockNodeId => "拦截 (BLOCK)",
+                    _ => nodeMap.TryGetValue(sc.NodeId, out var node) ? node.Name : "⚠ 节点已失效"
+                };
+                sc.NotifyRuleSummaries();
+                _scenarios.Add(sc);
+            }
+            ScenariosList.ItemsSource = null;
+            ScenariosList.ItemsSource = _scenarios;
         }
-        ScenariosList.ItemsSource = _scenarios;
+        finally
+        {
+            _syncingScenarioCombos = false;
+        }
+    }
+
+    private void ScenarioNodeCombo_DropDownOpened(object? sender, EventArgs e)
+    {
+        if (_config.Nodes.Count == 0) return;
+        try { _scenarioProbeCts?.Cancel(); _scenarioProbeCts?.Dispose(); } catch { }
+        _scenarioProbeCts = new CancellationTokenSource();
+        var ct = _scenarioProbeCts.Token;
+        _ = LatencyTester.TestAllLatencyAndCertAsync(_config.Nodes.ToList(), maxConcurrency: 16, ct: ct);
+    }
+
+    private async void ScenarioNodeCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_syncingScenarioCombos) return;
+        if (sender is not System.Windows.Controls.ComboBox combo || combo.Tag is not ScenarioItem sc) return;
+        if (combo.SelectedValue is not string newNodeId || string.Equals(sc.NodeId, newNodeId, StringComparison.OrdinalIgnoreCase))
+            return;
+
+        await SwitchScenarioNodeLiveAsync(sc, newNodeId);
+    }
+
+    private async Task SwitchScenarioNodeLiveAsync(ScenarioItem sc, string newNodeId)
+    {
+        if (string.Equals(sc.NodeId, newNodeId, StringComparison.OrdinalIgnoreCase))
+            return;
+
+        var prevNodeId = sc.NodeId;
+        sc.NodeId = newNodeId;
+        var matchedNode = _config.Nodes.FirstOrDefault(n => string.Equals(n.Id, newNodeId, StringComparison.OrdinalIgnoreCase));
+        sc.NodeDisplayName = newNodeId switch
+        {
+            ScenarioItem.DirectNodeId => "直连 (DIRECT)",
+            ScenarioItem.BlockNodeId => "拦截 (BLOCK)",
+            _ => matchedNode?.Name ?? "⚠ 节点已失效"
+        };
+
+        ConfigStore.Save(_config);
+
+        if (_core.IsRunning)
+        {
+            if (prevNodeId != ScenarioItem.BlockNodeId && newNodeId != ScenarioItem.BlockNodeId && _core.CanHotToggleScenario(sc))
+            {
+                var (ok, msg) = await _core.HotSwitchScenarioAsync(sc);
+                if (!ok)
+                {
+                    AppendLog($"[WARN] 场景「{sc.Name}」切换节点热切换回退提示：{msg}");
+                    MarkDirtyIfRunning();
+                }
+            }
+            else
+            {
+                MarkDirtyIfRunning();
+            }
+        }
+
+        RefreshScenariosList();
     }
 
     private async void ScenarioToggle_Click(object sender, RoutedEventArgs e)
@@ -857,6 +994,11 @@ public partial class MainWindow : Window
             {
                 MarkDirtyIfRunning();
             }
+
+            if (_core.IsRunning && updated.Enabled && updated.AutoFailoverSameRegion)
+            {
+                _ = _failoverService.CheckAllEnabledScenariosAsync();
+            }
         }
     }
 
@@ -919,6 +1061,7 @@ public partial class MainWindow : Window
     private void RefreshNodesList()
     {
         RefreshNodeNameLookup();
+        RebuildScenarioNodeOptions();
         var groups = new List<string> { "全部分组" };
         groups.AddRange(_config.Nodes.Select(n => n.Group).Where(g => !string.IsNullOrWhiteSpace(g)).Distinct().OrderBy(g => g));
 
@@ -995,13 +1138,15 @@ public partial class MainWindow : Window
 
     private void ImportClipboard_Click(object sender, RoutedEventArgs e)
     {
-        if (!System.Windows.Clipboard.ContainsText())
+        if (!ClipboardHelper.TryGetText(out var text, out var clipErr))
         {
-            System.Windows.MessageBox.Show("剪贴板中没有文本内容。", "提示", MessageBoxButton.OK, MessageBoxImage.Information);
+            if (!string.IsNullOrEmpty(clipErr))
+                System.Windows.MessageBox.Show($"读取剪贴板失败：\n{clipErr}", "剪贴板被占用", MessageBoxButton.OK, MessageBoxImage.Warning);
+            else
+                System.Windows.MessageBox.Show("剪贴板中没有文本内容。", "提示", MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
 
-        var text = System.Windows.Clipboard.GetText();
         var parsed = NodeLinkParser.ParseBatch(text, "剪贴板导入");
         if (parsed.Count == 0)
         {
@@ -1099,18 +1244,49 @@ public partial class MainWindow : Window
         await LatencyTester.TestTcpAsync(selected);
     }
 
+    private async void CheckSingleCert_Click(object sender, RoutedEventArgs e)
+    {
+        if (NodesGrid.SelectedItem is not ProxyNode selected) return;
+        await LatencyTester.TestCertAsync(selected);
+    }
+
     private async void TestAllLatency_Click(object sender, RoutedEventArgs e)
     {
         TestLatencyBtn.IsEnabled = false;
-        TestLatencyBtn.Content = "测速中...";
+        TestLatencyBtn.Content = LocalizationManager.L("BtnTesting");
         try
         {
             await LatencyTester.TestAllAsync(_filteredNodes.ToList());
         }
         finally
         {
-            TestLatencyBtn.Content = "全部测速";
+            TestLatencyBtn.Content = LocalizationManager.L("BtnTestAll");
             TestLatencyBtn.IsEnabled = true;
+        }
+    }
+
+    private async void CheckAllCerts_Click(object sender, RoutedEventArgs e)
+    {
+        var targets = _filteredNodes.Where(n => n.IsSelected).ToList();
+        if (targets.Count == 0)
+            targets = _filteredNodes.ToList();
+        if (targets.Count == 0) return;
+
+        CheckCertsBtn.IsEnabled = false;
+        CheckCertsBtn.Content = LocalizationManager.L("BtnCheckingCerts");
+        try
+        {
+            await LatencyTester.TestAllCertsAsync(targets);
+            int valid = targets.Count(n => n.CertStatus == NodeCertStatus.Valid);
+            int x509 = targets.Count(n => n.CertStatus is NodeCertStatus.X509Error or NodeCertStatus.NameMismatch or NodeCertStatus.NoCert);
+            int na = targets.Count(n => n.CertStatus is NodeCertStatus.NotApplicable or NodeCertStatus.QuicUdp);
+            int failed = targets.Count(n => n.CertStatus == NodeCertStatus.Failed);
+            AppendLog($"[INFO] 节点证书检测完成（共 {targets.Count} 个）：正常 {valid} 个，509 异常 {x509} 个，无需/QUIC {na} 个，连接失败 {failed} 个。");
+        }
+        finally
+        {
+            CheckCertsBtn.Content = LocalizationManager.L("BtnCheckCerts");
+            CheckCertsBtn.IsEnabled = true;
         }
     }
 
@@ -1127,15 +1303,28 @@ public partial class MainWindow : Window
     private void FlushPendingLogs(bool forceRender)
     {
         bool added = false;
+        bool processListChanged = false;
         while (_pendingLogs.TryDequeue(out var raw))
         {
             var entry = LogFormatter.Format(raw, _nodeNameLookup);
             _allLogEntries.Add(entry);
+
+            var procTag = string.IsNullOrEmpty(entry.ProcessName) ? "" : $" [{entry.ProcessName}]";
+            _logPersistence.Enqueue($"{DateTime.Now:yyyy-MM-dd} {entry.Time} [{entry.Category}]{procTag} {entry.Message}");
+
+            if (!string.IsNullOrEmpty(entry.ProcessName) && _seenLogProcessSet.Add(entry.ProcessName))
+            {
+                _seenLogProcesses.Add(entry.ProcessName);
+                processListChanged = true;
+            }
             added = true;
         }
 
-        if (_allLogEntries.Count > 600)
-            _allLogEntries.RemoveRange(0, _allLogEntries.Count - 600);
+        if (_allLogEntries.Count > 500)
+            _allLogEntries.RemoveRange(0, _allLogEntries.Count - 500);
+
+        if (processListChanged)
+            RefreshLogProcessFilterCombo();
 
         if (added) _logsDirty = true;
 
@@ -1144,6 +1333,166 @@ public partial class MainWindow : Window
             _logsDirty = false;
             ApplyLogFilter();
         }
+    }
+
+    private void RefreshLogProcessFilterCombo()
+    {
+        if (LogProcessFilterCombo == null) return;
+        _syncingLogProcessUi = true;
+        try
+        {
+            var prev = LogProcessFilterCombo.SelectedItem as string;
+            var items = new List<string> { "全部进程" };
+            items.AddRange(_seenLogProcesses.OrderBy(p => p, StringComparer.OrdinalIgnoreCase));
+            LogProcessFilterCombo.ItemsSource = items;
+
+            if (_logFilterProcessNames.Count == 1 && _logFilterFolderPaths.Count == 0)
+            {
+                var single = _logFilterProcessNames.First();
+                var match = items.FirstOrDefault(i => string.Equals(i, single, StringComparison.OrdinalIgnoreCase));
+                LogProcessFilterCombo.SelectedItem = match ?? "全部进程";
+            }
+            else if (_logFilterProcessNames.Count == 0 && _logFilterFolderPaths.Count == 0)
+            {
+                LogProcessFilterCombo.SelectedItem = "全部进程";
+            }
+            else if (prev != null && items.Contains(prev))
+            {
+                LogProcessFilterCombo.SelectedItem = prev;
+            }
+            else
+            {
+                LogProcessFilterCombo.SelectedIndex = 0;
+            }
+        }
+        finally
+        {
+            _syncingLogProcessUi = false;
+        }
+    }
+
+    private void LogProcessCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_syncingLogProcessUi || LogProcessFilterCombo?.SelectedItem is not string sel) return;
+        _logFilterProcessNames.Clear();
+        _logFilterFolderPaths.Clear();
+        if (sel == "全部进程")
+        {
+            _logFilterSummary = "";
+        }
+        else
+        {
+            _logFilterProcessNames.Add(sel);
+            _logFilterSummary = $"已筛选进程：{sel}";
+        }
+        UpdateLogProcessFilterUi();
+        ApplyLogFilter();
+    }
+
+    private void PickLogProcess_Click(object sender, RoutedEventArgs e)
+    {
+        var dlg = new ProcessPickerDialog { Owner = this };
+        if (dlg.ShowDialog() == true && dlg.SelectedExeNames.Count > 0)
+        {
+            _logFilterProcessNames.Clear();
+            _logFilterFolderPaths.Clear();
+            foreach (var name in dlg.SelectedExeNames)
+                _logFilterProcessNames.Add(name);
+            _logFilterSummary = dlg.SelectedExeNames.Count == 1
+                ? $"已筛选进程：{dlg.SelectedExeNames[0]}"
+                : $"已筛选 {dlg.SelectedExeNames.Count} 个进程：{string.Join(", ", dlg.SelectedExeNames.Take(3))}{(dlg.SelectedExeNames.Count > 3 ? "..." : "")}";
+            UpdateLogProcessFilterUi();
+            ApplyLogFilter();
+        }
+    }
+
+    private void ScanLogFolder_Click(object sender, RoutedEventArgs e)
+    {
+        using var fbd = new System.Windows.Forms.FolderBrowserDialog
+        {
+            Description = "选择要筛选日志的软件目录（将自动匹配该目录下所有 .exe 进程日志）"
+        };
+        if (fbd.ShowDialog() == System.Windows.Forms.DialogResult.OK && Directory.Exists(fbd.SelectedPath))
+        {
+            try
+            {
+                var folder = fbd.SelectedPath.TrimEnd('\\');
+                var exes = Directory.EnumerateFiles(folder, "*.exe", SearchOption.AllDirectories)
+                    .Select(Path.GetFileName)
+                    .Where(n => !string.IsNullOrEmpty(n))
+                    .Cast<string>()
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .ToList();
+
+                _logFilterProcessNames.Clear();
+                _logFilterFolderPaths.Clear();
+                _logFilterFolderPaths.Add(folder + "\\");
+                foreach (var exe in exes)
+                    _logFilterProcessNames.Add(exe);
+
+                var dirName = Path.GetFileName(folder);
+                _logFilterSummary = $"目录筛选：{dirName}（{exes.Count} 个 .exe）";
+                UpdateLogProcessFilterUi();
+                ApplyLogFilter();
+            }
+            catch (Exception ex)
+            {
+                System.Windows.MessageBox.Show($"扫描目录失败：{ex.Message}", "提示", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+        }
+    }
+
+    private void ClearLogProcessFilter_Click(object sender, RoutedEventArgs e)
+    {
+        _logFilterProcessNames.Clear();
+        _logFilterFolderPaths.Clear();
+        _logFilterSummary = "";
+        _syncingLogProcessUi = true;
+        if (LogProcessFilterCombo != null && LogProcessFilterCombo.Items.Count > 0)
+            LogProcessFilterCombo.SelectedIndex = 0;
+        _syncingLogProcessUi = false;
+        UpdateLogProcessFilterUi();
+        ApplyLogFilter();
+    }
+
+    private void UpdateLogProcessFilterUi()
+    {
+        bool active = _logFilterProcessNames.Count > 0 || _logFilterFolderPaths.Count > 0;
+        if (ClearLogProcessFilterBtn != null)
+            ClearLogProcessFilterBtn.Visibility = active ? Visibility.Visible : Visibility.Collapsed;
+        if (LogProcessFilterBadge != null)
+            LogProcessFilterBadge.Text = _logFilterSummary;
+    }
+
+    private bool MatchesLogProcessFilter(FormattedLogEntry item)
+    {
+        if (_logFilterProcessNames.Count == 0 && _logFilterFolderPaths.Count == 0)
+            return true;
+
+        if (!string.IsNullOrEmpty(item.ProcessName) && _logFilterProcessNames.Contains(item.ProcessName))
+            return true;
+
+        if (!string.IsNullOrEmpty(item.ProcessPath))
+        {
+            foreach (var folderPrefix in _logFilterFolderPaths)
+            {
+                if (item.ProcessPath.StartsWith(folderPrefix, StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
+        }
+
+        // Fallback match on raw text if connection id wasn't present on that line
+        foreach (var proc in _logFilterProcessNames)
+        {
+            if (item.RawLine.Contains(proc, StringComparison.OrdinalIgnoreCase))
+                return true;
+        }
+        foreach (var folderPrefix in _logFilterFolderPaths)
+        {
+            if (item.RawLine.Contains(folderPrefix, StringComparison.OrdinalIgnoreCase))
+                return true;
+        }
+        return false;
     }
 
     private void LogFilter_Changed(object sender, EventArgs e) => ApplyLogFilter();
@@ -1166,9 +1515,11 @@ public partial class MainWindow : Window
                 _ => true
             };
             if (!matchMode) continue;
+            if (!MatchesLogProcessFilter(item)) continue;
             if (!string.IsNullOrEmpty(q) &&
                 !item.Message.Contains(q, StringComparison.OrdinalIgnoreCase) &&
-                !item.Category.Contains(q, StringComparison.OrdinalIgnoreCase))
+                !item.Category.Contains(q, StringComparison.OrdinalIgnoreCase) &&
+                !item.ProcessName.Contains(q, StringComparison.OrdinalIgnoreCase))
                 continue;
 
             _visibleLogEntries.Add(item);
@@ -1186,14 +1537,23 @@ public partial class MainWindow : Window
         _allLogEntries.Clear();
         _visibleLogEntries.Clear();
         _logsDirty = false;
+        LogFormatter.ClearConnectionCache();
+        _logPersistence.ClearAllLogFiles();
     }
 
     private void CopyLogs_Click(object sender, RoutedEventArgs e)
     {
         if (_visibleLogEntries.Count == 0) return;
         var text = string.Join(Environment.NewLine,
-            _visibleLogEntries.Select(x => $"{x.Time} [{x.Category}] {x.Message}"));
-        System.Windows.Clipboard.SetText(text);
+            _visibleLogEntries.Select(x => string.IsNullOrEmpty(x.ProcessName)
+                ? $"{x.Time} [{x.Category}] {x.Message}"
+                : $"{x.Time} [{x.Category}] [{x.ProcessName}] {x.Message}"));
+        if (!ClipboardHelper.TrySetText(text, out var clipErr))
+        {
+            AppendLog($"[WARN] 复制日志到剪贴板失败：{clipErr}");
+            System.Windows.MessageBox.Show($"复制日志失败（剪贴板正被其他程序占用）：\n{clipErr}", "复制失败",
+                MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
     }
 
     private void ViewGeneratedConfig_Click(object sender, RoutedEventArgs e)
@@ -1298,38 +1658,158 @@ public partial class MainWindow : Window
                 : Geometry.Parse("M 0 0 L 10 0 L 10 10 L 0 10 Z");
     }
 
+    private bool _coreUpdatePromptedThisSession;
+    private bool _isCoreUpdating;
+    private CoreUpdateCheckResult? _lastCoreCheck;
+
     private void RefreshCoreStatusAsync()
     {
-        _ = Task.Run(() =>
+        _ = CheckCoreUpdateInBackgroundAsync(promptIfUpdateAvailable: false);
+    }
+
+    private async Task CheckCoreUpdateInBackgroundAsync(bool promptIfUpdateAvailable)
+    {
+        if (_isCoreUpdating) return;
+
+        var localInfo = await Task.Run(() => CoreUpdaterService.GetInstalledCoreInfo());
+        Dispatcher.Invoke(() =>
         {
-            var info = CoreUpdaterService.GetInstalledCoreInfo();
-            var text = info.HasSingBox
-                ? $"当前 sing-box：{info.SingBoxVersion}  |  Wintun 驱动：{(info.HasWintun ? "已就绪" : "缺失")}（直连失败自动走 10808）"
-                : "尚未安装 sing-box.exe，点击右侧按钮一键从官方仓库安装（直连失败自动走 10808）。";
-            Dispatcher.BeginInvoke(() =>
+            if (_isCoreUpdating) return;
+            if (CoreStatusText != null)
             {
-                if (CoreStatusText != null) CoreStatusText.Text = text;
-            });
+                CoreStatusText.Text = localInfo.HasSingBox
+                    ? $"当前 sing-box：{localInfo.SingBoxVersion}  |  Wintun 驱动：{(localInfo.HasWintun ? "已就绪" : "缺失")}（正在检测官方最新版本...）"
+                    : "尚未安装 sing-box.exe，正在查询官方最新版本...";
+            }
+            if (UpdateCoreBtn != null)
+            {
+                UpdateCoreBtn.Visibility = Visibility.Visible;
+                UpdateCoreBtn.IsEnabled = !localInfo.HasSingBox;
+                UpdateCoreBtn.Content = localInfo.HasSingBox
+                    ? LocalizationManager.L("BtnCoreChecking")
+                    : LocalizationManager.L("BtnCoreInstall");
+            }
+            if (ReplaceCoreBtn != null)
+            {
+                ReplaceCoreBtn.Visibility = localInfo.HasSingBox ? Visibility.Visible : Visibility.Collapsed;
+                ReplaceCoreBtn.IsEnabled = localInfo.HasSingBox;
+            }
         });
+
+        var result = await Task.Run(() => CoreUpdaterService.CheckOfficialCoreUpdateAsync(_config.Settings.SubscriptionProxy));
+        _lastCoreCheck = result;
+
+        await Dispatcher.InvokeAsync(async () =>
+        {
+            if (_isCoreUpdating) return;
+            ApplyCoreStatusUi(result);
+
+            if (result.HasSingBox && result.HasUpdate)
+            {
+                AppendLog($"[内核] 检测到官方 sing-box 新版本 {result.LatestVersion}（当前 {result.InstalledVersion}），可在「系统设置」选择更新。");
+                if (promptIfUpdateAvailable && !_coreUpdatePromptedThisSession)
+                {
+                    _coreUpdatePromptedThisSession = true;
+                    var ask = System.Windows.MessageBox.Show(
+                        $"检测到 SagerNet/sing-box 官方新版本！\n\n" +
+                        $"• 当前版本：{result.InstalledVersion}\n" +
+                        $"• 官方最新：{result.LatestVersion}\n\n" +
+                        "是否立即更新官方内核？（无需重启软件，运行中的场景将自动重载）",
+                        "发现官方内核新版本",
+                        MessageBoxButton.YesNo,
+                        MessageBoxImage.Information);
+                    if (ask == MessageBoxResult.Yes)
+                    {
+                        await RunCoreUpdateAsync(autoStartAfter: false, isReplaceAction: false);
+                    }
+                }
+            }
+        });
+    }
+
+    private void ApplyCoreStatusUi(CoreUpdateCheckResult r)
+    {
+        if (CoreStatusText == null || UpdateCoreBtn == null || ReplaceCoreBtn == null) return;
+
+        var wtText = r.HasWintun ? "已就绪" : "缺失";
+        if (!r.HasSingBox)
+        {
+            CoreStatusText.Text = string.IsNullOrEmpty(r.LatestVersion)
+                ? "尚未安装 sing-box.exe，点击右侧按钮一键从官方仓库安装。"
+                : $"尚未安装 sing-box.exe（官方最新版：{r.LatestVersion}），点击右侧按钮一键安装。";
+            UpdateCoreBtn.Visibility = Visibility.Visible;
+            UpdateCoreBtn.IsEnabled = true;
+            UpdateCoreBtn.Content = LocalizationManager.L("BtnCoreInstall");
+            ReplaceCoreBtn.Visibility = Visibility.Collapsed;
+        }
+        else if (r.HasUpdate)
+        {
+            CoreStatusText.Text = $"当前 sing-box：{r.InstalledVersion} → 官方新版本 {r.LatestVersion} 可更新  |  Wintun 驱动：{wtText}";
+            UpdateCoreBtn.Visibility = Visibility.Visible;
+            UpdateCoreBtn.IsEnabled = true;
+            UpdateCoreBtn.Content = $"{LocalizationManager.L("BtnUpdateCore")} ({r.LatestVersion})";
+            ReplaceCoreBtn.Visibility = Visibility.Collapsed;
+        }
+        else if (r.CheckSucceeded)
+        {
+            CoreStatusText.Text = $"当前 sing-box：{r.InstalledVersion}（已是官方最新版）  |  Wintun 驱动：{wtText}";
+            UpdateCoreBtn.Visibility = Visibility.Visible;
+            UpdateCoreBtn.IsEnabled = false;
+            UpdateCoreBtn.Content = LocalizationManager.L("BtnCoreUpToDate");
+            ReplaceCoreBtn.Visibility = Visibility.Visible;
+            ReplaceCoreBtn.IsEnabled = true;
+            ReplaceCoreBtn.Content = LocalizationManager.L("BtnCoreReplace");
+        }
+        else
+        {
+            CoreStatusText.Text = $"当前 sing-box：{r.InstalledVersion}（版本检测未连上 GitHub）  |  Wintun 驱动：{wtText}";
+            UpdateCoreBtn.Visibility = Visibility.Collapsed;
+            ReplaceCoreBtn.Visibility = Visibility.Visible;
+            ReplaceCoreBtn.IsEnabled = true;
+            ReplaceCoreBtn.Content = LocalizationManager.L("BtnCoreReplace");
+        }
     }
 
     private async void UpdateOfficialCore_Click(object sender, RoutedEventArgs e)
     {
-        await RunCoreUpdateAsync(autoStartAfter: false);
+        await RunCoreUpdateAsync(autoStartAfter: false, isReplaceAction: false);
     }
 
-    private async Task RunCoreUpdateAsync(bool autoStartAfter)
+    private async void ReplaceOfficialCore_Click(object sender, RoutedEventArgs e)
     {
+        var ask = System.Windows.MessageBox.Show(
+            "将从 SagerNet/sing-box 官方仓库重新下载最新版纯净内核并替换当前 bin/sing-box.exe。\n\n" +
+            "无需重启 BeeX Flow，如当前有运行中的场景将在替换完成后自动重载。\n\n确定立即替换官方内核吗？",
+            "一键替换官方内核",
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Question);
+        if (ask != MessageBoxResult.Yes) return;
+
+        await RunCoreUpdateAsync(autoStartAfter: false, isReplaceAction: true);
+    }
+
+    private async Task RunCoreUpdateAsync(bool autoStartAfter, bool isReplaceAction = false)
+    {
+        if (_isCoreUpdating) return;
+        _isCoreUpdating = true;
+
         if (UpdateCoreBtn != null)
         {
             UpdateCoreBtn.IsEnabled = false;
-            UpdateCoreBtn.Content = "下载安装中...";
+            if (!isReplaceAction)
+                UpdateCoreBtn.Content = LocalizationManager.L("BtnUpdatingCore");
+        }
+        if (ReplaceCoreBtn != null)
+        {
+            ReplaceCoreBtn.IsEnabled = false;
+            if (isReplaceAction)
+                ReplaceCoreBtn.Content = LocalizationManager.L("BtnUpdatingCore");
         }
 
         bool wasRunning = _core.IsRunning;
         if (wasRunning)
         {
-            AppendLog("[INFO] 正在停止当前核心以更新官方内核...");
+            AppendLog("[内核] 正在停止当前 sing-box 进程以替换官方内核（无需重启 BeeX Flow）...");
             await Task.Run(() => _core.Stop());
         }
 
@@ -1343,31 +1823,41 @@ public partial class MainWindow : Window
                     Dispatcher.BeginInvoke(() => { if (CoreStatusText != null) CoreStatusText.Text = p; });
                 });
 
-            RefreshCoreStatusAsync();
-
             if (ok)
             {
                 if (wasRunning || autoStartAfter)
                 {
+                    AppendLog("[内核] 官方内核替换完成，正在自动重载所有已启用场景（无需重启软件）...");
                     await StartCoreAsync();
+                    System.Windows.MessageBox.Show(
+                        msg + "\n\n无需重启软件，所有运行中的场景已自动重载生效！",
+                        isReplaceAction ? "官方内核替换成功" : "官方内核更新成功",
+                        MessageBoxButton.OK,
+                        MessageBoxImage.Information);
                 }
                 else
                 {
-                    System.Windows.MessageBox.Show(msg, "官方内核更新成功", MessageBoxButton.OK, MessageBoxImage.Information);
+                    System.Windows.MessageBox.Show(
+                        msg + "\n\n无需重启软件，直接启动场景即可使用新内核。",
+                        isReplaceAction ? "官方内核替换成功" : "官方内核更新成功",
+                        MessageBoxButton.OK,
+                        MessageBoxImage.Information);
                 }
             }
             else
             {
-                System.Windows.MessageBox.Show(msg, "官方内核更新失败", MessageBoxButton.OK, MessageBoxImage.Warning);
+                System.Windows.MessageBox.Show(msg, isReplaceAction ? "官方内核替换失败" : "官方内核更新失败", MessageBoxButton.OK, MessageBoxImage.Warning);
+                if (wasRunning)
+                {
+                    AppendLog("[内核] 替换失败，正在自动恢复原有核心及场景...");
+                    await StartCoreAsync(silentOnError: true);
+                }
             }
         }
         finally
         {
-            if (UpdateCoreBtn != null)
-            {
-                UpdateCoreBtn.Content = "一键安装 / 更新官方内核";
-                UpdateCoreBtn.IsEnabled = true;
-            }
+            _isCoreUpdating = false;
+            await CheckCoreUpdateInBackgroundAsync(promptIfUpdateAvailable: false);
         }
     }
 
@@ -1451,7 +1941,9 @@ public partial class MainWindow : Window
         SetMinimizeOnCloseCheck.IsChecked = s.MinimizeToTrayOnClose;
         SetAutoUpdateSubsOnStartupCheck.IsChecked = s.AutoUpdateSubsOnStartup;
         SetAutoUpdateSubsDaily7AmCheck.IsChecked = s.AutoUpdateSubsDaily7Am;
+        SetClearLogsOnExitCheck.IsChecked = s.ClearLogsOnExit;
         SetBypassPrivateCheck.IsChecked = s.BypassPrivateIp;
+        SetAllowInsecureTlsCheck.IsChecked = s.AllowInsecureTls;
         SetDirectDnsBox.Text = s.DirectDns;
         SetRemoteDnsBox.Text = s.RemoteDns;
         SetTunStackCombo.SelectedItem = string.IsNullOrWhiteSpace(s.TunStack) ? "system" : s.TunStack;
@@ -1493,7 +1985,9 @@ public partial class MainWindow : Window
         s.MinimizeToTrayOnClose = SetMinimizeOnCloseCheck.IsChecked == true;
         s.AutoUpdateSubsOnStartup = SetAutoUpdateSubsOnStartupCheck.IsChecked == true;
         s.AutoUpdateSubsDaily7Am = SetAutoUpdateSubsDaily7AmCheck.IsChecked == true;
+        s.ClearLogsOnExit = SetClearLogsOnExitCheck.IsChecked == true;
         s.BypassPrivateIp = SetBypassPrivateCheck.IsChecked == true;
+        s.AllowInsecureTls = SetAllowInsecureTlsCheck.IsChecked == true;
         s.DirectDns = string.IsNullOrWhiteSpace(SetDirectDnsBox.Text) ? "223.5.5.5" : SetDirectDnsBox.Text.Trim();
         s.RemoteDns = string.IsNullOrWhiteSpace(SetRemoteDnsBox.Text) ? "1.1.1.1" : SetRemoteDnsBox.Text.Trim();
         s.TunStack = (SetTunStackCombo.SelectedItem as string) ?? "system";
