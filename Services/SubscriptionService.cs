@@ -117,7 +117,11 @@ public static class SubscriptionService
                 o.Port == newNode.Port &&
                 o.Protocol == newNode.Protocol);
             if (matched != null)
+            {
                 newNode.Id = matched.Id;
+                if (matched.Insecure)
+                    newNode.Insecure = true;
+            }
         }
 
         config.Nodes.RemoveAll(n => n.SubscriptionId == sub.Id);

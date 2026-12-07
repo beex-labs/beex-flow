@@ -152,6 +152,7 @@ public static class NodeLinkParser
         var security = GetQ(q, "security", "none").ToLowerInvariant();
         var network = GetQ(q, "type", "tcp").ToLowerInvariant();
 
+        var wsHost = GetQ(q, "host", "");
         return new ProxyNode
         {
             Name = string.IsNullOrWhiteSpace(remark) ? $"{host}:{port}" : remark,
@@ -161,15 +162,15 @@ public static class NodeLinkParser
             Uuid = uuid,
             Flow = GetQ(q, "flow", ""),
             Security = security,
-            Sni = GetQ(q, "sni", GetQ(q, "peer", "")),
+            Sni = GetQ(q, "sni", GetQ(q, "peer", GetQ(q, "servername", wsHost))),
             Fingerprint = GetQ(q, "fp", "chrome"),
             Alpn = GetQ(q, "alpn", ""),
-            Insecure = IsTruthy(GetQ(q, "allowInsecure", GetQ(q, "insecure", "0"))),
+            Insecure = IsTruthy(GetQ(q, "allowInsecure", GetQ(q, "insecure", GetQ(q, "skip-cert-verify", GetQ(q, "allow_insecure", "0"))))),
             RealityPublicKey = GetQ(q, "pbk", ""),
             RealityShortId = GetQ(q, "sid", ""),
             Network = network,
             Path = GetQ(q, "path", ""),
-            Host = GetQ(q, "host", ""),
+            Host = wsHost,
             ServiceName = GetQ(q, "serviceName", ""),
             Group = group,
             SubscriptionId = subscriptionId
@@ -212,7 +213,10 @@ public static class NodeLinkParser
             Sni = string.IsNullOrWhiteSpace(GetJsonStr(root, "sni")) ? GetJsonStr(root, "host") : GetJsonStr(root, "sni"),
             Fingerprint = string.IsNullOrWhiteSpace(GetJsonStr(root, "fp")) ? "chrome" : GetJsonStr(root, "fp"),
             Alpn = GetJsonStr(root, "alpn"),
-            Insecure = IsTruthy(GetJsonStr(root, "skip-cert-verify")),
+            Insecure = IsTruthy(GetJsonStr(root, "skip-cert-verify"))
+                || IsTruthy(GetJsonStr(root, "allowInsecure"))
+                || IsTruthy(GetJsonStr(root, "insecure"))
+                || IsTruthy(GetJsonStr(root, "allow_insecure")),
             Group = group,
             SubscriptionId = subscriptionId
         };
@@ -233,6 +237,7 @@ public static class NodeLinkParser
         var security = GetQ(q, "security", "tls").ToLowerInvariant();
         if (string.IsNullOrWhiteSpace(security)) security = "tls";
 
+        var wsHost = GetQ(q, "host", "");
         return new ProxyNode
         {
             Name = string.IsNullOrWhiteSpace(remark) ? $"{host}:{port}" : remark,
@@ -241,15 +246,15 @@ public static class NodeLinkParser
             Port = port,
             Password = password,
             Security = security,
-            Sni = GetQ(q, "sni", GetQ(q, "peer", "")),
+            Sni = GetQ(q, "sni", GetQ(q, "peer", GetQ(q, "servername", wsHost))),
             Fingerprint = GetQ(q, "fp", "chrome"),
             Alpn = GetQ(q, "alpn", ""),
-            Insecure = IsTruthy(GetQ(q, "allowInsecure", GetQ(q, "insecure", "0"))),
+            Insecure = IsTruthy(GetQ(q, "allowInsecure", GetQ(q, "insecure", GetQ(q, "skip-cert-verify", GetQ(q, "allow_insecure", "0"))))),
             RealityPublicKey = GetQ(q, "pbk", ""),
             RealityShortId = GetQ(q, "sid", ""),
             Network = GetQ(q, "type", "tcp").ToLowerInvariant(),
             Path = GetQ(q, "path", ""),
-            Host = GetQ(q, "host", ""),
+            Host = wsHost,
             ServiceName = GetQ(q, "serviceName", ""),
             Group = group,
             SubscriptionId = subscriptionId
@@ -344,8 +349,8 @@ public static class NodeLinkParser
             Port = port,
             Password = password,
             Security = "tls",
-            Sni = GetQ(q, "sni", ""),
-            Insecure = IsTruthy(GetQ(q, "insecure", GetQ(q, "allowInsecure", "0"))),
+            Sni = GetQ(q, "sni", GetQ(q, "peer", GetQ(q, "servername", ""))),
+            Insecure = IsTruthy(GetQ(q, "insecure", GetQ(q, "allowInsecure", GetQ(q, "skip-cert-verify", GetQ(q, "allow_insecure", "0"))))),
             Obfs = GetQ(q, "obfs", ""),
             ObfsPassword = GetQ(q, "obfs-password", ""),
             Group = group,
@@ -360,7 +365,11 @@ public static class NodeLinkParser
         var lines = yaml.Split(new[] { '\r', '\n' });
         bool inProxies = false;
         Dictionary<string, string>? current = null;
-        string? subSection = null;
+        int itemIndent = -1;
+        var sectionStack = new Stack<(int Indent, string Key)>();
+
+        string? CurrentPrefix()
+            => sectionStack.Count == 0 ? null : string.Join(".", sectionStack.Reverse().Select(s => s.Key));
 
         void FlushCurrent()
         {
@@ -368,7 +377,7 @@ public static class NodeLinkParser
             var node = BuildNodeFromClashMap(current, group, subscriptionId);
             if (node != null) nodes.Add(node);
             current = null;
-            subSection = null;
+            sectionStack.Clear();
         }
 
         foreach (var raw in lines)
@@ -376,11 +385,14 @@ public static class NodeLinkParser
             var trimmed = raw.Trim();
             if (string.IsNullOrEmpty(trimmed) || trimmed.StartsWith('#')) continue;
 
-            if (!char.IsWhiteSpace(raw[0]))
+            int indent = raw.Length - raw.TrimStart().Length;
+
+            if (indent == 0 && !trimmed.StartsWith('-'))
             {
                 if (Regex.IsMatch(raw, @"^proxies\s*:"))
                 {
                     inProxies = true;
+                    itemIndent = -1;
                     continue;
                 }
                 if (inProxies)
@@ -393,12 +405,11 @@ public static class NodeLinkParser
 
             if (!inProxies) continue;
 
-            int indent = raw.Length - raw.TrimStart().Length;
-
             // Inline flow mapping: - {name: ..., type: ss, server: ..., port: 443, ...}
-            if (trimmed.StartsWith("- {") && trimmed.EndsWith("}"))
+            if (trimmed.StartsWith("- {") && trimmed.EndsWith("}") && (itemIndent < 0 || indent <= itemIndent))
             {
                 FlushCurrent();
+                itemIndent = indent;
                 var inner = trimmed[3..^1];
                 var map = ParseInlineYamlMap(inner);
                 var node = BuildNodeFromClashMap(map, group, subscriptionId);
@@ -406,27 +417,48 @@ public static class NodeLinkParser
                 continue;
             }
 
-            // Start of a new block item: - name: xxx
+            // Start of a new block item: - name: xxx  (or list element inside a subsection like alpn:)
             if (trimmed.StartsWith("- "))
             {
-                FlushCurrent();
-                current = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-                subSection = null;
-                var rest = trimmed[2..].Trim();
-                AddYamlKeyValue(current, rest, null);
+                if (itemIndent < 0 || indent <= itemIndent)
+                {
+                    FlushCurrent();
+                    itemIndent = indent;
+                    current = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                    var rest = trimmed[2..].Trim();
+                    AddYamlKeyValue(current, rest, null);
+                }
+                else if (current != null && sectionStack.Count > 0)
+                {
+                    while (sectionStack.Count > 0 && sectionStack.Peek().Indent >= indent)
+                        sectionStack.Pop();
+                    var listKey = CurrentPrefix();
+                    if (!string.IsNullOrEmpty(listKey))
+                    {
+                        var val = Unquote(trimmed[2..].Trim());
+                        if (!string.IsNullOrEmpty(val))
+                            current[listKey] = current.TryGetValue(listKey, out var prev) && !string.IsNullOrEmpty(prev)
+                                ? $"{prev},{val}"
+                                : val;
+                    }
+                }
                 continue;
             }
 
             if (current == null) continue;
 
-            if (trimmed.EndsWith(":") && !trimmed.Contains(": "))
+            while (sectionStack.Count > 0 && sectionStack.Peek().Indent >= indent)
+                sectionStack.Pop();
+
+            if (trimmed.EndsWith(':') && !trimmed.Contains(": "))
             {
-                subSection = trimmed.TrimEnd(':').Trim();
+                var secKey = Unquote(trimmed.TrimEnd(':').Trim());
+                if (!string.IsNullOrEmpty(secKey))
+                    sectionStack.Push((indent, secKey));
                 continue;
             }
 
-            if (indent <= 4) subSection = null;
-            AddYamlKeyValue(current, trimmed, subSection);
+            AddYamlKeyValue(current, trimmed, CurrentPrefix());
         }
 
         FlushCurrent();
@@ -449,6 +481,11 @@ public static class NodeLinkParser
                 var nested = ParseInlineYamlMap(v[1..^1]);
                 foreach (var kv in nested)
                     map[$"{k}.{kv.Key}"] = kv.Value;
+            }
+            else if (v.StartsWith('[') && v.EndsWith(']'))
+            {
+                var items = SplitTopLevel(v[1..^1], ',').Select(Unquote).Where(x => !string.IsNullOrEmpty(x));
+                map[k] = string.Join(",", items);
             }
             else
             {
@@ -497,6 +534,11 @@ public static class NodeLinkParser
             foreach (var kv in nested)
                 map[$"{fullKey}.{kv.Key}"] = kv.Value;
         }
+        else if (v.StartsWith('[') && v.EndsWith(']'))
+        {
+            var items = SplitTopLevel(v[1..^1], ',').Select(Unquote).Where(x => !string.IsNullOrEmpty(x));
+            map[fullKey] = string.Join(",", items);
+        }
         else
         {
             map[fullKey] = Unquote(v);
@@ -517,9 +559,10 @@ public static class NodeLinkParser
         var wsPath = G("ws-opts.path", G("ws-path", ""));
         var wsHost = G("ws-opts.headers.Host", G("ws-opts.headers.host", G("ws-headers.Host", "")));
         var grpcSvc = G("grpc-opts.grpc-service-name", "");
-        var insecure = IsTruthy(G("skip-cert-verify", "false"));
+        var insecure = IsTruthy(G("skip-cert-verify", G("allow-insecure", G("allowInsecure", G("insecure", "false")))));
         var fp = G("client-fingerprint", "chrome");
-        var sni = G("servername", G("sni", ""));
+        var sni = G("servername", G("sni", G("peer", wsHost)));
+        var alpn = G("alpn", "");
 
         switch (type.ToLowerInvariant())
         {
@@ -536,7 +579,7 @@ public static class NodeLinkParser
                 return new ProxyNode
                 {
                     Name = name, Protocol = ProxyProtocol.Vless, Server = server, Port = port,
-                    Uuid = G("uuid"), Flow = G("flow"), Security = sec, Sni = sni, Fingerprint = fp,
+                    Uuid = G("uuid"), Flow = G("flow"), Security = sec, Sni = sni, Fingerprint = fp, Alpn = alpn,
                     Insecure = insecure, RealityPublicKey = pbk, RealityShortId = sid,
                     Network = net, Path = wsPath, Host = wsHost, ServiceName = grpcSvc,
                     Group = group, SubscriptionId = subscriptionId
@@ -547,7 +590,7 @@ public static class NodeLinkParser
                 {
                     Name = name, Protocol = ProxyProtocol.Vmess, Server = server, Port = port,
                     Uuid = G("uuid"), AlterId = aid, Method = G("cipher", "auto"),
-                    Security = IsTruthy(G("tls")) ? "tls" : "none", Sni = sni, Fingerprint = fp,
+                    Security = IsTruthy(G("tls")) ? "tls" : "none", Sni = sni, Fingerprint = fp, Alpn = alpn,
                     Insecure = insecure, Network = net, Path = wsPath, Host = wsHost, ServiceName = grpcSvc,
                     Group = group, SubscriptionId = subscriptionId
                 };
@@ -555,7 +598,7 @@ public static class NodeLinkParser
                 return new ProxyNode
                 {
                     Name = name, Protocol = ProxyProtocol.Trojan, Server = server, Port = port,
-                    Password = G("password"), Security = "tls", Sni = sni, Fingerprint = fp,
+                    Password = G("password"), Security = "tls", Sni = sni, Fingerprint = fp, Alpn = alpn,
                     Insecure = insecure, Network = net, Path = wsPath, Host = wsHost, ServiceName = grpcSvc,
                     Group = group, SubscriptionId = subscriptionId
                 };
@@ -569,7 +612,7 @@ public static class NodeLinkParser
                 return new ProxyNode
                 {
                     Name = name, Protocol = ProxyProtocol.Hysteria2, Server = server, Port = port,
-                    Password = G("password"), Security = "tls", Sni = sni, Insecure = insecure,
+                    Password = G("password"), Security = "tls", Sni = sni, Alpn = alpn, Insecure = insecure,
                     Obfs = G("obfs"), ObfsPassword = G("obfs-password"), Group = group, SubscriptionId = subscriptionId
                 };
             default:

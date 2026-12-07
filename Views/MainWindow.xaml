@@ -181,16 +181,45 @@
 
                                         <StackPanel Grid.Column="1" VerticalAlignment="Center">
                                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                                <TextBlock Text="{Binding Name}" FontSize="15" FontWeight="SemiBold" Margin="0,0,10,0"/>
-                                                <Border Background="{DynamicResource BgBadgePrimaryBrush}" CornerRadius="5" Padding="8,2" Margin="0,0,6,0">
-                                                    <TextBlock Text="{Binding NodeDisplayName}" FontSize="11" Foreground="{DynamicResource FgBadgePrimaryBrush}" FontWeight="SemiBold"/>
-                                                </Border>
-                                                <Border Background="{DynamicResource BgBadgeSubtleBrush}" CornerRadius="5" Padding="7,2" Margin="0,0,6,0">
+                                                <TextBlock Text="{Binding Name}" FontSize="15" FontWeight="SemiBold" Margin="0,0,10,0" VerticalAlignment="Center"/>
+                                                <ComboBox MinWidth="220" MaxWidth="360" Height="28" Padding="8,2" FontSize="11.5" Margin="0,0,6,0"
+                                                          VerticalAlignment="Center" HorizontalContentAlignment="Stretch"
+                                                          ItemsSource="{Binding ScenarioNodeOptions, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                          SelectedValue="{Binding NodeId, Mode=OneWay}"
+                                                          SelectedValuePath="Id"
+                                                          Tag="{Binding}"
+                                                          DropDownOpened="ScenarioNodeCombo_DropDownOpened"
+                                                          SelectionChanged="ScenarioNodeCombo_SelectionChanged">
+                                                    <ComboBox.ItemTemplate>
+                                                        <DataTemplate>
+                                                            <Grid MinWidth="280">
+                                                                <Grid.ColumnDefinitions>
+                                                                    <ColumnDefinition Width="*"/>
+                                                                    <ColumnDefinition Width="Auto"/>
+                                                                    <ColumnDefinition Width="Auto"/>
+                                                                </Grid.ColumnDefinitions>
+                                                                <TextBlock Grid.Column="0" Text="{Binding Name}" TextTrimming="CharacterEllipsis"
+                                                                           VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                                                <TextBlock Grid.Column="1" Text="{Binding LatencyText}" MinWidth="54" TextAlignment="Right"
+                                                                           FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}"
+                                                                           VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                                                <TextBlock Grid.Column="2" Text="{Binding CertStatusText}" MinWidth="64" TextAlignment="Right"
+                                                                           FontSize="11" FontWeight="SemiBold" Foreground="{Binding CertStatusColor}"
+                                                                           ToolTip="{Binding CertErrorDetail}" VerticalAlignment="Center"/>
+                                                            </Grid>
+                                                        </DataTemplate>
+                                                    </ComboBox.ItemTemplate>
+                                                </ComboBox>
+                                                <Border Background="{DynamicResource BgBadgeSubtleBrush}" CornerRadius="5" Padding="7,2" Margin="0,0,6,0" VerticalAlignment="Center">
                                                     <TextBlock Text="{Binding DnsBadgeText}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}"/>
                                                 </Border>
-                                                <Border Background="{DynamicResource BgUuBtnBrush}" CornerRadius="5" Padding="7,2"
+                                                <Border Background="{DynamicResource BgUuBtnBrush}" CornerRadius="5" Padding="7,2" VerticalAlignment="Center"
                                                         Visibility="{Binding PinToTrayVisibility}">
                                                     <TextBlock Text="{DynamicResource Str_BadgeTrayPin}" FontSize="11" Foreground="{DynamicResource FgUuBtnBrush}" FontWeight="SemiBold"/>
+                                                </Border>
+                                                <Border Background="{DynamicResource BgSuccessBadgeBrush}" CornerRadius="5" Padding="7,2" Margin="6,0,0,0" VerticalAlignment="Center"
+                                                        Visibility="{Binding AutoFailoverBadgeVisibility}">
+                                                    <TextBlock Text="{Binding AutoFailoverBadgeText}" FontSize="11" Foreground="{DynamicResource FgSuccessBadgeBrush}" FontWeight="SemiBold"/>
                                                 </Border>
                                             </StackPanel>
                                             <TextBlock Text="{Binding RulesSummary}" FontSize="12"
@@ -230,6 +259,7 @@
                             <Button Content="{DynamicResource Str_BtnSubscriptions}" Margin="0,0,8,0" Click="ManageSubscriptions_Click"/>
                             <Button Content="{DynamicResource Str_BtnAddNode}" Margin="0,0,8,0" Click="AddNode_Click"/>
                             <Button x:Name="TestLatencyBtn" Content="{DynamicResource Str_BtnTestAll}" Margin="0,0,8,0" Click="TestAllLatency_Click"/>
+                            <Button x:Name="CheckCertsBtn" Content="{DynamicResource Str_BtnCheckCerts}" Margin="0,0,8,0" Click="CheckAllCerts_Click"/>
                             <Button Content="{DynamicResource Str_BtnDeleteSelected}" Style="{StaticResource DangerBtn}" Click="DeleteNode_Click"/>
                         </StackPanel>
                     </Grid>
@@ -259,6 +289,7 @@
                         <ContextMenu>
                             <MenuItem Header="{DynamicResource Str_MenuEditNode}" Click="EditNode_Click"/>
                             <MenuItem Header="{DynamicResource Str_MenuTestNode}" Click="TestSingleLatency_Click"/>
+                            <MenuItem Header="{DynamicResource Str_MenuCheckCert}" Click="CheckSingleCert_Click"/>
                             <MenuItem Header="{DynamicResource Str_MenuSelectAll}" Click="SelectAllMenu_Click"/>
                             <MenuItem Header="{DynamicResource Str_MenuDeselectAll}" Click="DeselectAllMenu_Click"/>
                             <Separator/>
@@ -279,6 +310,15 @@
                         <DataGridTextColumn x:Name="ColNodeEndpoint" Header="Server" Binding="{Binding EndpointSummary}" Width="180"/>
                         <DataGridTextColumn x:Name="ColNodeGroup" Header="Group" Binding="{Binding Group}" Width="110"/>
                         <DataGridTextColumn x:Name="ColNodeLatency" Header="Latency" Binding="{Binding LatencyText}" Width="78"/>
+                        <DataGridTemplateColumn x:Name="ColNodeCert" Header="Cert / 509" Width="92">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding CertStatusText}" Foreground="{Binding CertStatusColor}"
+                                               FontSize="12" FontWeight="SemiBold" ToolTip="{Binding CertErrorDetail}"
+                                               VerticalAlignment="Center" HorizontalAlignment="Center"/>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
                     </DataGrid.Columns>
                 </DataGrid>
             </Grid>
@@ -308,18 +348,39 @@
                                FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,5,0,0"/>
                 </StackPanel>
 
-                <Grid Grid.Row="1" Margin="0,0,0,10">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="180"/>
-                        <ColumnDefinition Width="10"/>
-                        <ColumnDefinition Width="260"/>
-                        <ColumnDefinition Width="*"/>
-                    </Grid.ColumnDefinitions>
-                    <ComboBox x:Name="LogCategoryFilterCombo" Grid.Column="0" SelectionChanged="LogFilter_Changed"/>
-                    <TextBox x:Name="LogSearchBox" Grid.Column="2" TextChanged="LogFilter_Changed"/>
-                    <CheckBox x:Name="LogAutoScrollCheck" Grid.Column="3" Content="{DynamicResource Str_CheckAutoScroll}" IsChecked="True"
-                              HorizontalAlignment="Right" VerticalAlignment="Center"/>
-                </Grid>
+                <StackPanel Grid.Row="1" Margin="0,0,0,10">
+                    <Grid Margin="0,0,0,8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="180"/>
+                            <ColumnDefinition Width="10"/>
+                            <ColumnDefinition Width="260"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <ComboBox x:Name="LogCategoryFilterCombo" Grid.Column="0" SelectionChanged="LogFilter_Changed"/>
+                        <TextBox x:Name="LogSearchBox" Grid.Column="2" TextChanged="LogFilter_Changed"/>
+                        <CheckBox x:Name="LogAutoScrollCheck" Grid.Column="3" Content="{DynamicResource Str_CheckAutoScroll}" IsChecked="True"
+                                  HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                    </Grid>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="200"/>
+                            <ColumnDefinition Width="8"/>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="8"/>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="8"/>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <ComboBox x:Name="LogProcessFilterCombo" Grid.Column="0" SelectionChanged="LogProcessCombo_SelectionChanged"/>
+                        <Button Grid.Column="2" Content="{DynamicResource Str_BtnLogPickProc}" Padding="10,5" FontSize="12" Click="PickLogProcess_Click"/>
+                        <Button Grid.Column="4" Content="{DynamicResource Str_BtnLogScanFolder}" Padding="10,5" FontSize="12" Click="ScanLogFolder_Click"/>
+                        <Button x:Name="ClearLogProcessFilterBtn" Grid.Column="6" Content="{DynamicResource Str_BtnLogClearProc}"
+                                Padding="10,5" FontSize="12" Visibility="Collapsed" Click="ClearLogProcessFilter_Click"/>
+                        <TextBlock x:Name="LogProcessFilterBadge" Grid.Column="7" Margin="10,0,0,0" VerticalAlignment="Center"
+                                   FontSize="12" Foreground="{DynamicResource AccentLinkBrush}" TextTrimming="CharacterEllipsis"/>
+                    </Grid>
+                </StackPanel>
 
                 <DataGrid x:Name="LogsGrid" Grid.Row="2" RowHeight="32" SelectionMode="Extended">
                     <DataGrid.Columns>
@@ -335,6 +396,7 @@
                                 </DataTemplate>
                             </DataGridTemplateColumn.CellTemplate>
                         </DataGridTemplateColumn>
+                        <DataGridTextColumn x:Name="ColLogProcess" Header="Process" Binding="{Binding ProcessName}" Width="136"/>
                         <DataGridTextColumn x:Name="ColLogDetail" Header="Event / Connection Details" Binding="{Binding Message}" Width="*"/>
                     </DataGrid.Columns>
                 </DataGrid>
@@ -407,8 +469,12 @@
                                 <TextBlock x:Name="CoreStatusText" Text="..." FontSize="12"
                                            Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,4,0,0" TextWrapping="Wrap"/>
                             </StackPanel>
-                            <Button x:Name="UpdateCoreBtn" Grid.Column="1" Content="{DynamicResource Str_BtnUpdateCore}"
-                                    Style="{StaticResource PrimaryBtn}" VerticalAlignment="Center" Click="UpdateOfficialCore_Click"/>
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                <Button x:Name="UpdateCoreBtn" Content="{DynamicResource Str_BtnCoreChecking}"
+                                        Style="{StaticResource PrimaryBtn}" Margin="0,0,8,0" Click="UpdateOfficialCore_Click"/>
+                                <Button x:Name="ReplaceCoreBtn" Content="{DynamicResource Str_BtnCoreReplace}"
+                                        Visibility="Collapsed" Click="ReplaceOfficialCore_Click"/>
+                            </StackPanel>
                         </Grid>
                     </Border>
 
@@ -433,7 +499,10 @@
                                       Content="{DynamicResource Str_CheckSubStartup}"
                                       Margin="0,0,0,12"/>
                             <CheckBox x:Name="SetAutoUpdateSubsDaily7AmCheck" Style="{StaticResource ToggleSwitch}"
-                                      Content="{DynamicResource Str_CheckSubDaily}"/>
+                                      Content="{DynamicResource Str_CheckSubDaily}"
+                                      Margin="0,0,0,12"/>
+                            <CheckBox x:Name="SetClearLogsOnExitCheck" Style="{StaticResource ToggleSwitch}"
+                                      Content="{DynamicResource Str_CheckClearLogsOnExit}"/>
                         </StackPanel>
                     </Border>
 
@@ -445,6 +514,10 @@
 
                             <CheckBox x:Name="SetBypassPrivateCheck" Style="{StaticResource ToggleSwitch}"
                                       Content="{DynamicResource Str_CheckBypassPrivate}"
+                                      Margin="0,0,0,10"/>
+
+                            <CheckBox x:Name="SetAllowInsecureTlsCheck" Style="{StaticResource ToggleSwitch}"
+                                      Content="{DynamicResource Str_CheckAllowInsecureTls}"
                                       Margin="0,0,0,14"/>
 
                             <Grid Margin="0,0,0,10">
