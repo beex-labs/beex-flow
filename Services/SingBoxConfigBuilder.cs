@@ -82,6 +82,14 @@ public static class SingBoxConfigBuilder
             });
         }
 
+        var enabledProcRouteRules = new List<Dictionary<string, object>>();
+        var enabledDomainIpRouteRules = new List<Dictionary<string, object>>();
+        var disabledRouteRules = new List<Dictionary<string, object>>();
+
+        var enabledProcDnsRules = new List<Dictionary<string, object>>();
+        var enabledDomainDnsRules = new List<Dictionary<string, object>>();
+        var disabledDnsRules = new List<Dictionary<string, object>>();
+
         int activeCount = 0;
 
         foreach (var sc in config.Scenarios)
@@ -89,6 +97,7 @@ public static class SingBoxConfigBuilder
             var procs = sc.ProcessNames
                 .Select(p => p.Trim())
                 .Where(p => !string.IsNullOrEmpty(p))
+                .SelectMany(p => p.Contains('.') ? new[] { p } : new[] { p, p + ".exe" })
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .ToList();
 
@@ -126,13 +135,13 @@ public static class SingBoxConfigBuilder
                 // Reject-action scenario only emits rules when enabled
                 if (!sc.Enabled) continue;
 
-                void AddRejectRule(string matchKey, object matchValue)
-                    => routeRules.Add(new Dictionary<string, object> { [matchKey] = matchValue, ["action"] = "reject" });
+                void AddRejectRule(List<Dictionary<string, object>> bucket, string matchKey, object matchValue)
+                    => bucket.Add(new Dictionary<string, object> { [matchKey] = matchValue, ["action"] = "reject" });
 
-                if (procs.Count > 0) AddRejectRule("process_name", procs);
-                if (folders.Count > 0) AddRejectRule("process_path_regex", folders.Select(FolderToRegex).ToList());
-                if (domains.Count > 0) AddRejectRule("domain_suffix", domains);
-                if (ipCidrs.Count > 0) AddRejectRule("ip_cidr", ipCidrs);
+                if (procs.Count > 0) AddRejectRule(enabledProcRouteRules, "process_name", procs);
+                if (folders.Count > 0) AddRejectRule(enabledProcRouteRules, "process_path_regex", folders.Select(FolderToRegex).ToList());
+                if (domains.Count > 0) AddRejectRule(enabledDomainIpRouteRules, "domain_suffix", domains);
+                if (ipCidrs.Count > 0) AddRejectRule(enabledDomainIpRouteRules, "ip_cidr", ipCidrs);
                 activeCount++;
                 continue;
             }
@@ -190,24 +199,42 @@ public static class SingBoxConfigBuilder
                     });
                 }
 
+                var targetProcDns = sc.Enabled ? enabledProcDnsRules : disabledDnsRules;
+                var targetDomainDns = sc.Enabled ? enabledDomainDnsRules : disabledDnsRules;
+
                 if (procs.Count > 0)
-                    dnsRules.Add(new Dictionary<string, object> { ["process_name"] = procs, ["server"] = dnsTag });
+                    targetProcDns.Add(new Dictionary<string, object> { ["process_name"] = procs, ["server"] = dnsTag });
                 if (folders.Count > 0)
-                    dnsRules.Add(new Dictionary<string, object> { ["process_path_regex"] = folders.Select(FolderToRegex).ToList(), ["server"] = dnsTag });
+                    targetProcDns.Add(new Dictionary<string, object> { ["process_path_regex"] = folders.Select(FolderToRegex).ToList(), ["server"] = dnsTag });
                 if (domains.Count > 0)
-                    dnsRules.Add(new Dictionary<string, object> { ["domain_suffix"] = domains, ["server"] = dnsTag });
+                    targetDomainDns.Add(new Dictionary<string, object> { ["domain_suffix"] = domains, ["server"] = dnsTag });
             }
 
-            void AddSelectorRule(string matchKey, object matchValue)
-                => routeRules.Add(new Dictionary<string, object> { [matchKey] = matchValue, ["outbound"] = selectorTag });
+            void AddSelectorRule(List<Dictionary<string, object>> bucket, string matchKey, object matchValue)
+                => bucket.Add(new Dictionary<string, object> { [matchKey] = matchValue, ["outbound"] = selectorTag });
 
-            if (procs.Count > 0) AddSelectorRule("process_name", procs);
-            if (folders.Count > 0) AddSelectorRule("process_path_regex", folders.Select(FolderToRegex).ToList());
-            if (domains.Count > 0) AddSelectorRule("domain_suffix", domains);
-            if (ipCidrs.Count > 0) AddSelectorRule("ip_cidr", ipCidrs);
+            var targetProcRoutes = sc.Enabled ? enabledProcRouteRules : disabledRouteRules;
+            var targetDomainIpRoutes = sc.Enabled ? enabledDomainIpRouteRules : disabledRouteRules;
+
+            if (procs.Count > 0) AddSelectorRule(targetProcRoutes, "process_name", procs);
+            if (folders.Count > 0) AddSelectorRule(targetProcRoutes, "process_path_regex", folders.Select(FolderToRegex).ToList());
+            if (domains.Count > 0) AddSelectorRule(targetDomainIpRoutes, "domain_suffix", domains);
+            if (ipCidrs.Count > 0) AddSelectorRule(targetDomainIpRoutes, "ip_cidr", ipCidrs);
 
             if (sc.Enabled) activeCount++;
         }
+
+        // Strict priority order:
+        // 1. Enabled scenarios' process / folder rules (app-specific rules always win over domain/IP rules)
+        // 2. Enabled scenarios' domain / IP rules
+        // 3. Disabled scenarios' rules (pre-registered for zero-restart hot-toggle, never shadowing enabled scenarios)
+        routeRules.AddRange(enabledProcRouteRules);
+        routeRules.AddRange(enabledDomainIpRouteRules);
+        routeRules.AddRange(disabledRouteRules);
+
+        dnsRules.AddRange(enabledProcDnsRules);
+        dnsRules.AddRange(enabledDomainDnsRules);
+        dnsRules.AddRange(disabledDnsRules);
 
         var dnsObj = new Dictionary<string, object>
         {
